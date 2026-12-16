@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1626">
+<title>霍金斯單字救援隊｜單字射擊 × 連連看</title>
+<meta name="description" content="1983 霍金斯小鎮：用大考中心字彙表 Level 1–6 的 6,344 個單字，玩單字射擊與單字連連看，把威爾從顛倒世界救回來。">
+<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%2316233c'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23ffb84d'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%237fd4ff' stroke-width='4'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="bg-stars" aria-hidden="true"></div>
+
+<header class="topbar">
+  <button class="brand" id="btnHomeTop" type="button" aria-label="回首頁">
+    <span class="brand-bulb" aria-hidden="true"></span>
+    <span class="brand-text">霍金斯單字救援隊<small>HAWKINS · 1983</small></span>
+  </button>
+  <div class="topbar-actions">
+    <button class="icon-btn" id="toggleMusic" type="button" aria-pressed="false" title="背景音樂開關">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15" r="2.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>音樂</span>
+    </button>
+    <button class="icon-btn" id="toggleSfx" type="button" aria-pressed="true" title="音效開關">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 9c1.4 1.8 1.4 4.2 0 6M19.5 6.5c2.6 3.4 2.6 7.6 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>音效</span>
+    </button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ============ 首頁 ============ -->
+  <section class="screen active" id="screen-home" aria-label="首頁">
+    <div class="hero">
+      <div class="letter-wall" id="letterWall" aria-hidden="true"></div>
+      <h1>霍金斯單字救援隊</h1>
+      <p class="hero-sub">1983 年，霍金斯小鎮的燈泡牆又開始閃爍了……<br>
+      唸出正確的英文單字、擊破魔神仔的燈泡靶，把威爾從顛倒世界救回來！</p>
+      <p class="hero-meta">大考中心字彙表 Level 1–6 · 共 <strong id="totalWords">6,344</strong> 字</p>
+    </div>
+
+    <div class="panel">
+      <h2 class="panel-title"><span class="dot dot-blue"></span>選擇主人公</h2>
+      <div class="char-grid" id="charGrid" role="radiogroup" aria-label="選擇主人公"></div>
+    </div>
+
+    <div class="panel">
+      <h2 class="panel-title"><span class="dot dot-orange"></span>選擇單字等級</h2>
+      <div class="level-grid" id="levelGrid" role="radiogroup" aria-label="選擇單字等級"></div>
+    </div>
+
+    <div class="mode-grid">
+      <button class="mode-card mode-shoot" id="modeShoot" type="button">
+        <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="30" cy="24" r="13" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="30" cy="24" r="6.5" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="30" cy="24" r="2.4" fill="currentColor"/><path d="M4 38 L24 27" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 6"/><path d="M6 44c4-1 6-4 6-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span class="mode-name">單字射擊</span>
+        <span class="mode-desc">看中文、聽發音，射中正確單字<br>也可以直接開口唸出單字射擊！</span>
+        <span class="mode-tag" id="shootTag">Level 1 · 每局 10 靶</span>
+      </button>
+      <button class="mode-card mode-match" id="modeMatch" type="button">
+        <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="8" width="17" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="3" transform="rotate(-6 13 20)"/><rect x="26" y="16" width="17" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="3" transform="rotate(6 34 28)"/><circle cx="13" cy="20" r="3" fill="currentColor"/><path d="M31 28h7M31 33h5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span class="mode-name">單字連連看</span>
+        <span class="mode-desc">把英文卡和中文卡配成一對<br>配對成功，燈泡牆就會亮起來</span>
+        <span class="mode-tag" id="matchTag">Level 1 · 每局 6 對</span>
+      </button>
+      <button class="mode-card mode-review" id="modeReview" type="button">
+        <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 6h24a4 4 0 0 1 4 4v32H14a4 4 0 0 1-4-4V6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M10 38a4 4 0 0 1 4-4h24" fill="none" stroke="currentColor" stroke-width="3"/><path d="M17 15h13M17 22h9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span class="mode-name">錯題複習</span>
+        <span class="mode-desc">答錯的單字都收在這裡<br>複習答對就能畢業移除</span>
+        <span class="mode-tag" id="wrongCountHome">目前 0 個錯題</span>
+      </button>
+    </div>
+
+    <div class="panel">
+      <h2 class="panel-title"><span class="dot dot-sage"></span>救援進度</h2>
+      <div class="progress-summary" id="progressSummary"></div>
+      <div class="level-progress" id="levelProgress"></div>
+      <div class="panel-foot">
+        <span class="hint">進度保存在這台裝置的瀏覽器裡</span>
+        <button class="btn btn-ghost btn-small" id="btnReset" type="button">重置進度</button>
+      </div>
+    </div>
+
+    <footer class="home-foot">
+      <p>單字來源：大考中心字彙表 Level 1–6（<a href="7484548.pdf" target="_blank" rel="noopener">7484548.pdf</a>）· 角色為原創 Q 版重繪，向 1983 年的霍金斯致敬</p>
+    </footer>
+  </section>
+
+  <!-- ============ 單字射擊 ============ -->
+  <section class="screen" id="screen-shoot" aria-label="單字射擊">
+    <div class="hud">
+      <button class="btn btn-ghost btn-small" id="shootBack" type="button">← 首頁</button>
+      <div class="hud-stats">
+        <span class="hud-item"><small id="shootLevelLabel">Level 1</small><strong id="shootProgress">0 / 10</strong></span>
+        <span class="hud-item"><small>分數</small><strong id="shootScore">0</strong></span>
+        <span class="hud-item"><small>連擊</small><strong id="shootCombo">0</strong></span>
+        <span class="hud-item hud-hearts" id="shootHearts" aria-label="生命值"></span>
+      </div>
+      <button class="icon-btn" id="btnPause" type="button" title="暫停" aria-label="暫停">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="field" id="field">
+      <div class="field-grid" aria-hidden="true"></div>
+      <div class="field-moon" aria-hidden="true"></div>
+      <svg class="beam-svg" id="beamSvg" aria-hidden="true"><line id="beamLine" x1="0" y1="0" x2="0" y2="0"></line></svg>
+      <div class="hero-stand" id="heroStand">
+        <div class="turret-ring" aria-hidden="true"></div>
+        <canvas id="heroCanvas" width="180" height="220" aria-label="主人公"></canvas>
+        <span class="name-tag" id="heroNameTag">Eleven</span>
+      </div>
+      <div id="targets"></div>
+      <div id="fxLayer" aria-hidden="true"></div>
+      <div class="field-legend" aria-hidden="true">
+        <span><i class="dot dot-blue"></i>聲波砲塔</span>
+        <span><i class="dot dot-orange"></i>鎖定目標</span>
+        <span><i class="dot dot-grey"></i>後續目標</span>
+      </div>
+    </div>
+
+    <div class="prompt-bar">
+      <div class="prompt-main">
+        <span class="prompt-label" id="promptLabel">射中這個意思的單字</span>
+        <span class="prompt-meaning" id="promptMeaning">—</span>
+        <span class="prompt-phonetic" id="promptPhonetic"></span>
+      </div>
+      <div class="prompt-actions">
+        <button class="btn btn-blue" id="btnSpeak" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 9c1.4 1.8 1.4 4.2 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          聽發音
+        </button>
+        <button class="btn btn-voice" id="btnVoice" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          語音射擊
+        </button>
+        <label class="switch-wrap" title="只聽發音，不看中文">
+          <input type="checkbox" id="listenToggle">
+          <span class="switch" aria-hidden="true"></span>
+          <span>聽力模式</span>
+        </label>
+        <button class="btn btn-ghost" id="btnRestartShoot" type="button">重新開始</button>
+      </div>
+      <p class="feedback" id="shootFeedback" role="status" aria-live="polite">點選目標、按鍵盤 1 / 2 / 3，或用語音唸出單字來射擊。</p>
+      <p class="voice-status" id="voiceStatus" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- ============ 單字連連看 ============ -->
+  <section class="screen" id="screen-match" aria-label="單字連連看">
+    <div class="hud">
+      <button class="btn btn-ghost btn-small" id="matchBack" type="button">← 首頁</button>
+      <div class="hud-stats">
+        <span class="hud-item"><small id="matchLevelLabel">Level 1</small><strong id="matchPairs">0 / 6 對</strong></span>
+        <span class="hud-item"><small>時間</small><strong id="matchTimer">0:00</strong></span>
+        <span class="hud-item"><small>失誤</small><strong id="matchMistakes">0</strong></span>
+        <span class="hud-item"><small>連擊</small><strong id="matchCombo">0</strong></span>
+      </div>
+      <button class="btn btn-ghost btn-small" id="btnRestartMatch" type="button">換一局</button>
+    </div>
+    <p class="match-tip">點英文卡會唸出發音；把英文和它的中文意思配成一對，燈泡就會亮起來。</p>
+    <div class="match-grid" id="matchGrid"></div>
+    <p class="feedback" id="matchFeedback" role="status" aria-live="polite">先選一張卡片開始配對。</p>
+  </section>
+
+  <!-- ============ 錯題複習 ============ -->
+  <section class="screen" id="screen-review" aria-label="錯題複習">
+    <div class="hud">
+      <button class="btn btn-ghost btn-small" id="reviewBack" type="button">← 首頁</button>
+      <div class="hud-stats">
+        <span class="hud-item"><small>錯題本</small><strong id="reviewCount">0 個單字</strong></span>
+      </div>
+      <button class="btn btn-ghost btn-small" id="btnClearWrong" type="button">清空錯題</button>
+    </div>
+    <div class="panel review-intro">
+      <h2 class="panel-title"><span class="dot dot-orange"></span>錯題複習</h2>
+      <p class="review-desc">射擊或連連看答錯的單字會自動收進來。按「開始複習測驗」用射擊方式重考一次，答對的單字就會畢業、從錯題本移除。</p>
+      <button class="btn btn-primary btn-big" id="btnStartReview" type="button">開始複習測驗</button>
+    </div>
+    <div class="review-empty" id="reviewEmpty" hidden>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 29v6M19 39h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M10 10l3 3M38 10l-3 3M24 4v4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      <p>錯題本是空的，燈泡牆全亮！<br>去玩一局射擊或連連看吧。</p>
+    </div>
+    <ul class="review-list" id="reviewList"></ul>
+  </section>
+</main>
+
+<!-- ============ 結算 / 暫停彈窗 ============ -->
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
+    <div class="overlay-bulbs" aria-hidden="true"></div>
+    <h2 id="overlayTitle">過關！</h2>
+    <div class="overlay-stars" id="overlayStars" aria-hidden="true"></div>
+    <div class="overlay-body" id="overlayBody"></div>
+    <div class="overlay-actions" id="overlayActions"></div>
+  </div>
+</div>
+
+<script src="js/words.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>

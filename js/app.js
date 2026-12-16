@@ -1,0 +1,739 @@
+/* 霍金斯單字救援隊 — 單字射擊 × 單字連連看 × 錯題複習
+   單字來源：大考中心字彙表 Level 1–6（7484548.pdf），見 js/words.js
+   角色為原創 Q 版重繪，沿用 stranger-english-game 的角色配色與手繪風格。 */
+'use strict';
+
+/* ================= 角色（配色沿用 stranger-english-game data.js） ================= */
+const CHARACTERS=[
+ {id:'mike',name:'Mike',zh:'麥克',hair:'#3a2a1c',skin:'#f2c9a0',shirt:'#7d94a8',style:'sweater'},
+ {id:'eleven',name:'Eleven',zh:'伊萊雯',hair:'#5a3a22',skin:'#f6d2ae',shirt:'#b98a9a',style:'dress'},
+ {id:'dustin',name:'Dustin',zh:'達斯汀',hair:'#6b4a2a',skin:'#f2c9a0',shirt:'#8fa58a',style:'cap'},
+ {id:'lucas',name:'Lucas',zh:'盧卡斯',hair:'#241a12',skin:'#a06a42',shirt:'#a67c5b',style:'band'},
+ {id:'will',name:'Will',zh:'威爾',hair:'#7a5a34',skin:'#f6d2ae',shirt:'#c9b458',style:'plaid'},
+ {id:'hopper',name:'Hopper',zh:'哈普警長',hair:'#4a3826',skin:'#e8b98c',shirt:'#6d7a5e',style:'hat'},
+ {id:'joyce',name:'Joyce',zh:'喬絲',hair:'#4a2e1e',skin:'#f2c9a0',shirt:'#9a6a7a',style:'scarf'},
+ {id:'steve',name:'Steve',zh:'史蒂夫',hair:'#3a2a1c',skin:'#f2c9a0',shirt:'#7a8a9a',style:'sailor'},
+ {id:'max',name:'Max',zh:'麥絲',hair:'#b45a32',skin:'#f6d2ae',shirt:'#5e7a8a',style:'skate'}];
+
+/* 手繪風 Q 版角色（改編自 stranger-english-game map.js drawChar） */
+function drawChar(ctx,c,x,y,s,opts){
+ opts=opts||{};const walk=opts.walk||0,flip=!!opts.flip,aim=!!opts.aim;
+ ctx.save();ctx.translate(x,y);ctx.scale((flip?-1:1)*s,s);
+ const bob=walk?Math.abs(Math.sin(walk))*3:Math.sin(Date.now()/620)*1.2;
+ ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(0,2,16,5,0,0,7);ctx.fill();
+ const leg=walk?Math.sin(walk)*7:0;
+ ctx.strokeStyle='#4a4238';ctx.lineWidth=6;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(-5,-16+bob*-.3);ctx.lineTo(-5+leg,-1);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(5,-16+bob*-.3);ctx.lineTo(5-leg,-1);ctx.stroke();
+ /* 鞋子 */
+ ctx.fillStyle='#e8dcc8';
+ ctx.beginPath();ctx.ellipse(-5+leg,-1,5,2.6,0,0,7);ctx.fill();
+ ctx.beginPath();ctx.ellipse(5-leg,-1,5,2.6,0,0,7);ctx.fill();
+ ctx.fillStyle=c.shirt;ctx.beginPath();
+ ctx.moveTo(-13,-38-bob);ctx.quadraticCurveTo(0,-44-bob,13,-38-bob);
+ ctx.lineTo(11,-14-bob);ctx.quadraticCurveTo(0,-10-bob,-11,-14-bob);ctx.closePath();ctx.fill();
+ if(c.style==='plaid'){ctx.strokeStyle='rgba(90,60,40,.5)';ctx.lineWidth=1.6;
+  for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(i*7,-40-bob);ctx.lineTo(i*6,-13-bob);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(-12,-27-bob);ctx.lineTo(12,-27-bob);ctx.stroke();}
+ if(c.style==='sweater'){ctx.strokeStyle='rgba(243,234,216,.65)';ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.moveTo(-12,-31-bob);ctx.lineTo(12,-31-bob);ctx.stroke();}
+ ctx.strokeStyle=c.skin;ctx.lineWidth=5;
+ ctx.beginPath();ctx.moveTo(-12,-34-bob);ctx.lineTo(-17,-20-bob-leg*.5);ctx.stroke();
+ if(aim){ /* 瞄準手臂：伸向目標 */
+  ctx.beginPath();ctx.moveTo(12,-34-bob);ctx.lineTo(27,-38-bob);ctx.stroke();
+  ctx.fillStyle='rgba(127,212,255,.9)';ctx.beginPath();ctx.arc(29,-38-bob,3.6,0,7);ctx.fill();
+  ctx.fillStyle='rgba(127,212,255,.35)';ctx.beginPath();ctx.arc(29,-38-bob,7.5,0,7);ctx.fill();
+ }else{
+  ctx.beginPath();ctx.moveTo(12,-34-bob);ctx.lineTo(17,-20-bob+leg*.5);ctx.stroke();}
+ if(c.style==='sailor'){ctx.fillStyle='#f3ead8';ctx.beginPath();
+  ctx.moveTo(-9,-40-bob);ctx.lineTo(9,-40-bob);ctx.lineTo(0,-30-bob);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#b3402f';ctx.fillRect(-2,-34-bob,4,7);}
+ if(c.style==='scarf'){ctx.fillStyle='#c9b458';ctx.beginPath();
+  ctx.ellipse(0,-41-bob,10,4.4,0,0,7);ctx.fill();
+  ctx.fillRect(4,-40-bob,5,13);}
+ if(c.style==='skate'){ctx.fillStyle='#b3402f';ctx.beginPath();
+  ctx.ellipse(0,3.5,19,3.4,0,0,7);ctx.fill();
+  ctx.fillStyle='#f3ead8';ctx.beginPath();
+  ctx.arc(-11,7,2.8,0,7);ctx.arc(11,7,2.8,0,7);ctx.fill();}
+ ctx.fillStyle=c.skin;ctx.beginPath();ctx.arc(0,-56-bob,17,0,7);ctx.fill();
+ ctx.fillStyle=c.hair;ctx.beginPath();ctx.arc(0,-62-bob,17.5,Math.PI*.95,Math.PI*2.05);ctx.fill();
+ if(c.id==='eleven'||c.id==='joyce'||c.id==='max'){
+  ctx.fillRect(-19,-64-bob,7,30);ctx.fillRect(12,-64-bob,7,30);}
+ if(c.id==='steve'){ctx.beginPath();ctx.ellipse(2,-72-bob,15,8,-.18,Math.PI,0);ctx.fill();}
+ if(c.style==='cap'){ctx.fillStyle='#b3402f';ctx.beginPath();ctx.arc(0,-66-bob,16,Math.PI,0);ctx.fill();
+  ctx.fillRect(2,-68-bob,20,5);}
+ if(c.style==='hat'){ctx.fillStyle='#6d5b44';ctx.fillRect(-21,-70-bob,42,5);
+  ctx.fillRect(-12,-84-bob,24,15);ctx.fillStyle='#4a3826';ctx.fillRect(-12,-72-bob,24,3.4);}
+ if(c.style==='band'){ctx.fillStyle='#b3402f';ctx.fillRect(-17,-70-bob,34,6);}
+ ctx.fillStyle='#2e2a26';
+ ctx.beginPath();ctx.arc(-6,-55-bob,2,0,7);ctx.arc(6,-55-bob,2,0,7);ctx.fill();
+ ctx.strokeStyle='#2e2a26';ctx.lineWidth=1.6;ctx.beginPath();
+ ctx.arc(0,-49-bob,4.5,.15*Math.PI,.85*Math.PI);ctx.stroke();
+ ctx.fillStyle='rgba(230,140,120,.55)';
+ ctx.beginPath();ctx.arc(-11,-50-bob,3.4,0,7);ctx.arc(11,-50-bob,3.4,0,7);ctx.fill();
+ ctx.restore();}
+
+/* 魔神仔燈泡靶（花瓣臉，原創手繪風 SVG） */
+function orbSVG(locked){
+ const petal=locked?'#8a4a3a':'#5a6d88',face=locked?'#e8c9a8':'#93a7c2',eye=locked?'#ff5a3c':'#2c3e59';
+ let petals='';
+ for(let i=0;i<5;i++){const a=-Math.PI/2+i*(Math.PI*2/5);
+  const px=50+Math.cos(a)*30,py=50+Math.sin(a)*30;
+  petals+='<ellipse cx="'+px.toFixed(1)+'" cy="'+py.toFixed(1)+'" rx="15" ry="19" fill="'+petal+
+   '" transform="rotate('+(a*180/Math.PI+90).toFixed(0)+' '+px.toFixed(1)+' '+py.toFixed(1)+')"/>';}
+ let teeth='';
+ for(let i=0;i<5;i++){const a=-.9+i*.45;
+  teeth+='<line x1="50" y1="50" x2="'+(50+Math.sin(a)*17).toFixed(1)+'" y2="'+(50+Math.cos(a)*19).toFixed(1)+
+   '" stroke="#8a4a3a" stroke-width="2.6" stroke-linecap="round"/>';}
+ return '<svg viewBox="0 0 100 100" aria-hidden="true">'+petals+
+  '<ellipse cx="50" cy="50" rx="21" ry="24" fill="'+face+'"/>'+teeth+
+  '<circle cx="42" cy="44" r="3.4" fill="'+eye+'"/><circle cx="58" cy="44" r="3.4" fill="'+eye+'"/></svg>';}
+
+const HEART_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6 16 3 12.6 3 9.2 3 6.4 5.1 4.5 7.7 4.5c1.7 0 3.3.9 4.3 2.4 1-1.5 2.6-2.4 4.3-2.4 2.6 0 4.7 1.9 4.7 4.7 0 3.4-3 6.8-9 11.3z" fill="currentColor"/></svg>';
+const STAR_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z" fill="currentColor"/></svg>';
+const SPEAKER_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 9c1.4 1.8 1.4 4.2 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const TRASH_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/* ================= 狀態與儲存 ================= */
+const STORE_KEY='hawkins-word-rescue-v1';
+const LEVELS=['1','2','3','4','5','6'];
+function defaultState(){
+ const levels={};LEVELS.forEach(l=>levels[l]={correct:0,total:0});
+ return {char:'eleven',level:'1',sfx:true,music:false,listen:false,
+  levels:levels,bestCombo:0,matchedRounds:0,shootRounds:0,reviewGraduated:0,wrong:{}};}
+let state=defaultState();
+try{
+ const raw=localStorage.getItem(STORE_KEY);
+ if(raw){const saved=JSON.parse(raw);state=Object.assign(defaultState(),saved);
+  state.levels=Object.assign(defaultState().levels,saved.levels||{});
+  if(!CHARACTERS.some(c=>c.id===state.char))state.char='eleven';
+  if(!LEVELS.includes(String(state.level)))state.level='1';state.level=String(state.level);
+  if(!state.wrong||typeof state.wrong!=='object')state.wrong={};}
+}catch(e){/* localStorage 不可用時以記憶體狀態遊玩 */}
+function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
+
+/* ================= 小工具 ================= */
+const $=id=>document.getElementById(id);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function entryOf(level,arr){return {level:String(level),word:arr[0],phonetic:arr[1]||'',pos:arr[2]||'',meaning:arr[3]||''};}
+function cleanMeaning(m){return String(m||'').replace(/^\s*\[[^\]]*\]\s*/,'').trim();}
+function speakTextOf(word){ /* 取第一個說法：agree(ment)->agree、a/an->a、arm (1)->arm */
+ return String(word).split('/')[0].split('(')[0].trim().replace(/[.,!?]+$/,'');}
+function normWord(s){return String(s||'').toLowerCase().replace(/[^a-z' ]/g,' ').replace(/\s+/g,' ').trim();}
+function fmtTime(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+function poolOf(level){return (typeof WORDS!=='undefined'&&WORDS[level])?WORDS[level]:[];}
+function randomEntries(level,n,exclude){
+ const pool=poolOf(level);const out=[];const seen=new Set(exclude||[]);
+ let guard=0;
+ while(out.length<n&&guard++<pool.length*4){
+  const e=entryOf(level,pick(pool));
+  const key=e.word.toLowerCase();
+  if(seen.has(key))continue;seen.add(key);out.push(e);}
+ return out;}
+function makeQuestion(level,answer){
+ /* 干擾選項：同等級、單字與中文意思都不與正解重複，避免歧義 */
+ const opts=[answer];const seenW=new Set([answer.word.toLowerCase()]);
+ const seenM=new Set([cleanMeaning(answer.meaning)]);
+ const pool=poolOf(level);let guard=0;
+ while(opts.length<3&&guard++<pool.length*4){
+  const e=entryOf(level,pick(pool));
+  if(seenW.has(e.word.toLowerCase())||seenM.has(cleanMeaning(e.meaning)))continue;
+  if(speakTextOf(e.word).toLowerCase()===speakTextOf(answer.word).toLowerCase())continue;
+  seenW.add(e.word.toLowerCase());seenM.add(cleanMeaning(e.meaning));opts.push(e);}
+ return shuffle(opts);}
+
+/* 錯題本 */
+function wrongKey(e){return e.level+':'+e.word.toLowerCase();}
+function addWrong(e){
+ const k=wrongKey(e);const cur=state.wrong[k];
+ if(cur){cur.count=(cur.count||1)+1;cur.last=Date.now();}
+ else state.wrong[k]={level:e.level,word:e.word,phonetic:e.phonetic,pos:e.pos,
+  meaning:e.meaning,count:1,last:Date.now()};
+ save();}
+function removeWrong(e){delete state.wrong[wrongKey(e)];save();}
+function wrongList(){return Object.values(state.wrong).sort((a,b)=>(b.last||0)-(a.last||0));}
+function recordAnswer(level,correct,combo){
+ const lv=state.levels[level];if(lv){lv.total++;if(correct)lv.correct++;}
+ if(combo>state.bestCombo)state.bestCombo=combo;
+ save();}
+
+/* ================= 音效（WebAudio 合成，無外部檔案） ================= */
+const Sound={
+ ctx:null,musicNodes:null,
+ ensure(){if(!this.ctx){try{this.ctx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+  if(this.ctx&&this.ctx.state==='suspended')this.ctx.resume();return this.ctx;},
+ tone(freq,dur,type,vol,when,slideTo){
+  if(!state.sfx)return;const ctx=this.ensure();if(!ctx)return;
+  const t=ctx.currentTime+(when||0);
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(freq,t);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol||0.16,t+0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+dur+0.05);},
+ click(){this.tone(520,0.12,'sine',0.10,0,880);},
+ shoot(){this.tone(1150,0.18,'sawtooth',0.05,0,240);this.tone(1900,0.12,'sine',0.08,0,700);},
+ correct(){[659,784,988,1319].forEach((f,i)=>this.tone(f,0.22,'triangle',0.15,i*0.07));},
+ match(){[784,1047].forEach((f,i)=>this.tone(f,0.24,'triangle',0.15,i*0.08));},
+ wrong(){this.tone(330,0.32,'sine',0.12,0,220);this.tone(262,0.36,'sine',0.10,0.12,196);},
+ fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>this.tone(f,0.34,'triangle',0.16,i*0.13));},
+ setMusic(on){
+  const ctx=this.ensure();if(!ctx)return;
+  if(on&&!this.musicNodes){
+   const master=ctx.createGain();master.gain.value=0.0;master.connect(ctx.destination);
+   master.gain.linearRampToValueAtTime(0.045,ctx.currentTime+1.6);
+   const chords=[[220,261.6,329.6],[174.6,220,261.6],[130.8,196,261.6],[196,246.9,293.7]];
+   const oscs=[];let step=0;
+   const playChord=()=>{
+    oscs.forEach(o=>{try{o.stop(ctx.currentTime+1.8);}catch(e){}});oscs.length=0;
+    chords[step%chords.length].forEach(f=>{
+     const o=ctx.createOscillator(),g=ctx.createGain(),fl=ctx.createBiquadFilter();
+     o.type='triangle';o.frequency.value=f;fl.type='lowpass';fl.frequency.value=720;
+     g.gain.setValueAtTime(0.0001,ctx.currentTime);
+     g.gain.exponentialRampToValueAtTime(0.33,ctx.currentTime+1.4);
+     g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+4.4);
+     o.connect(fl).connect(g).connect(master);o.start();o.stop(ctx.currentTime+4.6);oscs.push(o);});
+    step++;};
+   playChord();
+   const timer=setInterval(playChord,4200);
+   this.musicNodes={master:master,timer:timer,oscs:oscs};
+  }else if(!on&&this.musicNodes){
+   const m=this.musicNodes;this.musicNodes=null;clearInterval(m.timer);
+   m.master.gain.linearRampToValueAtTime(0.0001,ctx.currentTime+0.7);
+   setTimeout(()=>{try{m.master.disconnect();}catch(e){}},900);}}
+};
+
+/* ================= 發音（speechSynthesis，優先女聲） ================= */
+function pickVoice(){
+ if(!('speechSynthesis' in window))return null;
+ const vs=speechSynthesis.getVoices();if(!vs.length)return null;
+ const prefer=['Mei-Jia','Meijia','美佳','Samantha','Google US English','Microsoft Aria',
+  'Microsoft Jenny','Karen','Moira','Ting-Ting','婷婷','Zira','female'];
+ for(const name of prefer){
+  const v=vs.find(v=>v.name.toLowerCase().includes(name.toLowerCase())&&/^en/i.test(v.lang))||
+          vs.find(v=>v.name.toLowerCase().includes(name.toLowerCase()));
+  if(v)return v;}
+ return vs.find(v=>/^en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;}
+function speak(word){
+ const text=speakTextOf(word);if(!text)return false;
+ if(!('speechSynthesis' in window))return false;
+ try{
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='en-US';u.rate=0.92;u.pitch=1.05;
+  const v=pickVoice();if(v)u.voice=v;
+  speechSynthesis.speak(u);return true;
+ }catch(e){return false;}}
+if('speechSynthesis' in window){speechSynthesis.getVoices();
+ if(speechSynthesis.onvoiceschanged!==undefined)
+  speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();}
+
+/* ================= 畫面切換與彈窗 ================= */
+let currentScreen='home';
+function showScreen(name){
+ currentScreen=name;
+ ['home','shoot','match','review'].forEach(n=>{
+  $('screen-'+n).classList.toggle('active',n===name);});
+ window.scrollTo({top:0});
+ if(name!=='shoot')stopShootLoop();
+ if(name!=='match')stopMatchTimer();
+ if(name==='home')renderHome();
+ if(name==='review')renderReview();}
+function showOverlay(title,stars,bodyHTML,actions){
+ $('overlayTitle').textContent=title;
+ const bulbColors=['#ffb84d','#7fd4ff','#e05a4e','#8fa58a','#f3ead8','#ffb84d','#7fd4ff'];
+ $('overlay').querySelector('.overlay-bulbs').innerHTML=
+  bulbColors.map((c,i)=>'<i style="background:'+c+';color:'+c+';animation-delay:'+(i*0.14)+'s"></i>').join('');
+ $('overlayStars').innerHTML=stars===null?'':[0,1,2].map(i=>
+  '<span class="'+(i<stars?'star-on':'star-off')+'" style="animation-delay:'+(i*0.18)+'s">'+STAR_SVG+'</span>').join('');
+ $('overlayBody').innerHTML=bodyHTML;
+ const box=$('overlayActions');box.innerHTML='';
+ actions.forEach(a=>{
+  const b=document.createElement('button');b.type='button';
+  b.className='btn '+(a.primary?'btn-primary':'btn-ghost');b.textContent=a.label;
+  b.onclick=()=>{Sound.click();hideOverlay();if(a.fn)a.fn();};
+  box.appendChild(b);});
+ $('overlay').hidden=false;
+ const first=box.querySelector('.btn-primary')||box.querySelector('.btn');
+ if(first)first.focus();}
+function hideOverlay(){$('overlay').hidden=true;}
+function statBoxes(items){
+ return '<div class="ob-stats">'+items.map(it=>
+  '<div class="stat-box"><strong>'+esc(it[0])+'</strong><small>'+esc(it[1])+'</small></div>').join('')+'</div>';}
+
+/* ================= 首頁 ================= */
+const BULB_COLORS=['#ffb84d','#7fd4ff','#e05a4e','#8fa58a','#f3ead8'];
+function renderLetterWall(){
+ const wall=$('letterWall');if(wall.children.length)return;
+ 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach((ch,i)=>{
+  const d=document.createElement('div');d.className='lw';
+  d.innerHTML='<i style="--c:'+BULB_COLORS[i%BULB_COLORS.length]+'"></i><b>'+ch+'</b>';
+  wall.appendChild(d);});
+ let idx=0;const cells=wall.children;
+ setInterval(()=>{
+  if(currentScreen!=='home')return;
+  for(let k=0;k<cells.length;k++)cells[k].classList.remove('on');
+  const word='RUN'; /* 燈泡牆訊息：R-U-N 依序亮起 */
+  const upto=idx%(word.length+2);
+  for(let k=0;k<Math.min(upto,word.length);k++)
+   cells[word.charCodeAt(k)-65].classList.add('on');
+  idx++;},620);}
+function renderHome(){
+ renderLetterWall();
+ const total=LEVELS.reduce((s,l)=>s+poolOf(l).length,0);
+ $('totalWords').textContent=total.toLocaleString('en-US');
+ /* 主人公 */
+ const cg=$('charGrid');cg.innerHTML='';
+ CHARACTERS.forEach(c=>{
+  const b=document.createElement('button');b.type='button';
+  b.className='char-card'+(c.id===state.char?' selected':'');
+  b.setAttribute('role','radio');b.setAttribute('aria-checked',c.id===state.char?'true':'false');
+  b.setAttribute('aria-label',c.name+' '+c.zh);
+  const cv=document.createElement('canvas');cv.width=120;cv.height=150;
+  b.appendChild(cv);
+  const nm=document.createElement('span');nm.className='char-name';nm.textContent=c.name;b.appendChild(nm);
+  const zh=document.createElement('span');zh.className='char-zh';zh.textContent=c.zh;b.appendChild(zh);
+  b.onclick=()=>{state.char=c.id;save();Sound.click();renderHome();};
+  cg.appendChild(b);
+  drawChar(cv.getContext('2d'),c,60,142,1.35,{});});
+ /* 等級 */
+ const lg=$('levelGrid');lg.innerHTML='';
+ LEVELS.forEach(l=>{
+  const st=state.levels[l];const pct=st.total?Math.round(st.correct/st.total*100):0;
+  const b=document.createElement('button');b.type='button';
+  b.className='level-card'+(l===state.level?' selected':'');
+  b.setAttribute('role','radio');b.setAttribute('aria-checked',l===state.level?'true':'false');
+  b.innerHTML='<span class="lv-name">Level '+l+'</span>'+
+   '<span class="lv-count">'+poolOf(l).length.toLocaleString('en-US')+' 字</span>'+
+   '<span class="lv-bar"><i style="width:'+pct+'%"></i></span>';
+  b.onclick=()=>{state.level=l;save();Sound.click();renderHome();};
+  lg.appendChild(b);});
+ $('shootTag').textContent='Level '+state.level+' · 每局 10 靶';
+ $('matchTag').textContent='Level '+state.level+' · 每局 6 對';
+ const wc=wrongList().length;
+ $('wrongCountHome').textContent='目前 '+wc+' 個錯題';
+ /* 進度 */
+ const totC=LEVELS.reduce((s,l)=>s+state.levels[l].correct,0);
+ const totT=LEVELS.reduce((s,l)=>s+state.levels[l].total,0);
+ const acc=totT?Math.round(totC/totT*100):0;
+ $('progressSummary').innerHTML=[
+  [totT?acc+'%':'—','總答對率'],
+  [totC+' / '+totT,'答對 / 作答'],
+  [state.bestCombo,'最佳連擊'],
+  [state.matchedRounds,'連連看完成局數']
+ ].map(it=>'<div class="stat-box"><strong>'+it[0]+'</strong><small>'+it[1]+'</small></div>').join('');
+ $('levelProgress').innerHTML=LEVELS.map(l=>{
+  const st=state.levels[l];const pct=st.total?Math.round(st.correct/st.total*100):0;
+  return '<div class="lp-row"><span class="lp-name">Level '+l+'</span>'+
+   '<span class="lp-track"><i style="width:'+pct+'%"></i></span>'+
+   '<span class="lp-num">'+(st.total?st.correct+'/'+st.total+'（'+pct+'%）':'尚未開始')+'</span></div>';
+ }).join('');}
+
+/* ================= 單字射擊 ================= */
+const SHOOT_TOTAL=10;
+const TARGET_SLOTS=[{x:57,y:23},{x:81,y:50},{x:59,y:77}];
+let shoot=null;
+function heroChar(){return CHARACTERS.find(c=>c.id===state.char)||CHARACTERS[1];}
+function startShoot(){beginShoot('normal');}
+function startReviewQuiz(){
+ const list=wrongList();
+ if(!list.length){Sound.wrong();return;}
+ beginShoot('review',shuffle(list).slice(0,SHOOT_TOTAL));}
+function beginShoot(mode,queue){
+ const level=state.level;
+ shoot={mode:mode,level:level,
+  queue:queue||randomEntries(level,SHOOT_TOTAL),
+  idx:0,score:0,combo:0,bestRun:0,lives:3,correct:0,graduated:0,
+  options:[],answer:null,locked:false,paused:false,raf:null,recog:null,t0:performance.now()};
+ showScreen('shoot');
+ const c=heroChar();$('heroNameTag').textContent=c.name;
+ $('shootLevelLabel').textContent=mode==='review'?'錯題複習':'Level '+level;
+ $('listenToggle').checked=!!state.listen;
+ $('voiceStatus').textContent='';
+ updateShootHUD();nextQuestion();startShootLoop();}
+function updateShootHUD(){
+ if(!shoot)return;
+ $('shootProgress').textContent=Math.min(shoot.idx+(shoot.locked?1:0),shoot.queue.length)+' / '+shoot.queue.length;
+ $('shootScore').textContent=shoot.score;
+ $('shootCombo').textContent=shoot.combo;
+ $('shootHearts').innerHTML=[0,1,2].map(i=>
+  '<span class="'+(i<shoot.lives?'heart-on':'heart-off')+'">'+HEART_SVG+'</span>').join('');}
+function nextQuestion(){
+ if(!shoot)return;
+ if(shoot.lives<=0||shoot.idx>=shoot.queue.length){finishShoot();return;}
+ shoot.answer=shoot.queue[shoot.idx];
+ shoot.options=makeQuestion(shoot.answer.level,shoot.answer);
+ shoot.locked=false;
+ const a=shoot.answer;
+ if(state.listen){
+  $('promptLabel').textContent='聽發音，射中你聽到的單字';
+  $('promptMeaning').textContent='？ ？ ？';
+ }else{
+  $('promptLabel').textContent='射中這個意思的單字';
+  $('promptMeaning').textContent=cleanMeaning(a.meaning)+(a.pos?'（'+a.pos+'）':'');
+ }
+ $('promptPhonetic').textContent=''; /* 音標答題後才顯示 */
+ setFeedback(state.listen?'仔細聽，然後射中正確的單字靶。':'點選目標、按鍵盤 1 / 2 / 3，或用語音唸出單字來射擊。','');
+ renderTargets();updateShootHUD();
+ if(state.listen){const curQ=shoot;setTimeout(()=>{if(shoot===curQ&&!shoot.locked&&!shoot.paused)speak(a.word);},380);}}
+function setFeedback(html,cls){
+ const f=$('shootFeedback');f.innerHTML=html;f.className='feedback'+(cls?' '+cls:'');}
+function renderTargets(){
+ const box=$('targets');box.innerHTML='';
+ shoot.options.forEach((opt,i)=>{
+  const b=document.createElement('button');b.type='button';b.className='target';
+  b.dataset.idx=i;b.setAttribute('aria-label','目標 '+(i+1)+'：'+opt.word);
+  b.innerHTML='<span class="t-key">'+(i+1)+'</span>'+
+   '<span class="t-label">'+esc(opt.word)+'</span>'+
+   '<span class="t-orb">'+orbSVG(false)+'</span>';
+  const slot=TARGET_SLOTS[i];
+  b.style.left=slot.x+'%';b.style.top=slot.y+'%';
+  b.addEventListener('click',()=>answerShoot(i));
+  const lock=()=>{box.querySelectorAll('.target').forEach(t=>{
+     t.classList.remove('locked');
+     t.querySelector('.t-orb').innerHTML=orbSVG(false);});
+    b.classList.add('locked');b.querySelector('.t-orb').innerHTML=orbSVG(true);};
+  b.addEventListener('mouseenter',lock);b.addEventListener('focus',lock);
+  box.appendChild(b);});}
+function fieldPoint(el){
+ const fr=$('field').getBoundingClientRect(),r=el.getBoundingClientRect();
+ return {x:r.left-fr.left+r.width/2,y:r.top-fr.top+r.height/2};}
+function fireBeam(targetEl,wrong){
+ const svg=$('beamSvg'),line=$('beamLine'),field=$('field');
+ svg.setAttribute('viewBox','0 0 '+field.clientWidth+' '+field.clientHeight);
+ const hero=$('heroStand').getBoundingClientRect(),fr=field.getBoundingClientRect();
+ const from={x:hero.left-fr.left+hero.width*0.86,y:hero.top-fr.top+hero.height*0.34};
+ const to=fieldPoint(targetEl.querySelector('.t-orb'));
+ line.setAttribute('x1',from.x);line.setAttribute('y1',from.y);
+ line.setAttribute('x2',to.x);line.setAttribute('y2',to.y);
+ line.classList.remove('fire','fire-wrong');void line.getBoundingClientRect();
+ line.classList.add(wrong?'fire-wrong':'fire');}
+function explode(targetEl){
+ const layer=$('fxLayer'),p=fieldPoint(targetEl.querySelector('.t-orb'));
+ const colors=['#ffb84d','#7fd4ff','#e05a4e','#f3ead8','#8fa58a'];
+ for(let i=0;i<16;i++){
+  const s=document.createElement('span');s.className='particle';
+  const ang=Math.random()*Math.PI*2,dist=42+Math.random()*66;
+  s.style.left=p.x+'px';s.style.top=p.y+'px';
+  s.style.background=colors[i%colors.length];
+  s.style.setProperty('--dx',Math.cos(ang)*dist+'px');
+  s.style.setProperty('--dy',Math.sin(ang)*dist+'px');
+  layer.appendChild(s);setTimeout(()=>s.remove(),700);}}
+function scorePop(targetEl,text){
+ const layer=$('fxLayer'),p=fieldPoint(targetEl);
+ const s=document.createElement('span');s.className='score-pop';s.textContent=text;
+ s.style.left=p.x+'px';s.style.top=(p.y-40)+'px';
+ layer.appendChild(s);setTimeout(()=>s.remove(),920);}
+function answerShoot(i){
+ if(!shoot||shoot.locked||shoot.paused||currentScreen!=='shoot')return;
+ shoot.locked=true;stopVoice();
+ const chosen=shoot.options[i],a=shoot.answer;
+ const targets=$('targets').querySelectorAll('.target');
+ const el=targets[i];
+ const correctIdx=shoot.options.findIndex(o=>o.word===a.word&&o.level===a.level);
+ Sound.shoot();fireBeam(el,chosen!==a);
+ $('promptPhonetic').textContent=a.phonetic?'/ '+a.phonetic+' /':'';
+ if(state.listen)$('promptMeaning').textContent=cleanMeaning(a.meaning)+(a.pos?'（'+a.pos+'）':'');
+ if(chosen===a){
+  shoot.combo++;shoot.bestRun=Math.max(shoot.bestRun,shoot.combo);
+  const gain=100+(shoot.combo-1)*20;shoot.score+=gain;shoot.correct++;
+  recordAnswer(a.level,true,shoot.combo);
+  if(shoot.mode==='review'){removeWrong(a);shoot.graduated++;}
+  el.classList.add('hit');explode(el);scorePop(el,'+'+gain);
+  Sound.correct();speak(a.word);
+  setFeedback('<strong>'+esc(a.word)+'</strong> '+(a.phonetic?'/ '+esc(a.phonetic)+' / ':'')+
+   '— '+esc(cleanMeaning(a.meaning))+
+   (shoot.combo>=3?'　連擊 ×'+shoot.combo+'，燈泡牆亮起來了！':'　命中！')+
+   (shoot.mode==='review'?'　已從錯題本畢業。':''),'good');
+  updateShootHUD();
+  const curShoot=shoot;setTimeout(()=>{if(shoot===curShoot){shoot.idx++;nextQuestion();}},1150);
+ }else{
+  shoot.combo=0;shoot.lives--;
+  recordAnswer(a.level,false,0);addWrong(a);
+  el.classList.add('miss');
+  if(targets[correctIdx])targets[correctIdx].classList.add('reveal');
+  Sound.wrong();setTimeout(()=>speak(a.word),260);
+  setFeedback('差一點！你射中的 <strong>'+esc(chosen.word)+'</strong> 是「'+
+   esc(cleanMeaning(chosen.meaning))+'」；正確答案是 <strong>'+esc(a.word)+'</strong> '+
+   (a.phonetic?'/ '+esc(a.phonetic)+' / ':'')+'— '+esc(cleanMeaning(a.meaning))+
+   '，已收進錯題本。','bad');
+  updateShootHUD();
+  const curShoot2=shoot;setTimeout(()=>{if(shoot===curShoot2){shoot.idx++;nextQuestion();}},2100);}}
+function finishShoot(){
+ if(!shoot)return;
+ stopVoice();
+ const total=shoot.queue.length,done=Math.min(shoot.idx,total);
+ const ratio=total?shoot.correct/total:0;
+ const stars=shoot.lives<=0&&ratio<0.4?0:(ratio>=0.9&&shoot.lives>=2?3:ratio>=0.7?2:ratio>=0.4?1:0);
+ const isReview=shoot.mode==='review';
+ if(!isReview){state.shootRounds++;save();}
+ if(stars>=2)Sound.fanfare();else if(stars===1)Sound.correct();
+ const title=shoot.lives<=0?'燈泡牆熄了…':stars===3?'完美救援！':stars>=1?'關卡完成！':'再接再厲';
+ const msg=shoot.lives<=0?'魔神仔太強了，'+heroChar().name+' 需要你再試一次。':
+  stars===3?'威爾在燈泡牆那頭回應你了——全部命中！':
+  stars>=2?'霍金斯的燈又亮了幾盞，救援成功！':
+  stars===1?'有進步！答錯的單字都在錯題本裡等你複習。':'沒關係，錯題本會幫你記住它們。';
+ const body='<p>'+msg+'</p>'+statBoxes([
+   [shoot.correct+' / '+total,'答對'],
+   [shoot.score,'總分'],
+   ['×'+shoot.bestRun,'最高連擊']])+
+  (isReview?'<p>本次畢業 <strong>'+shoot.graduated+'</strong> 個單字，錯題本還剩 <strong>'+
+    wrongList().length+'</strong> 個。</p>':'');
+ const actions=[{label:isReview?'再複習一輪':'再來一局',primary:true,
+    fn:()=>{isReview?startReviewQuiz():startShoot();}}];
+ if(isReview)actions.push({label:'看錯題本',fn:()=>showScreen('review')});
+ actions.push({label:'回首頁',fn:()=>showScreen('home')});
+ showOverlay(title,stars,body,actions);
+ shoot=null;stopShootLoop();}
+function startShootLoop(){
+ stopShootLoop();
+ const cv=$('heroCanvas'),ctx=cv.getContext('2d');
+ const loop=t=>{
+  if(currentScreen!=='shoot'||!shoot)return;
+  drawChar(ctx,heroChar(),90,206,1.9,{aim:true});
+  if(!shoot.paused){
+   $('targets').querySelectorAll('.target').forEach((el,i)=>{
+    const slot=TARGET_SLOTS[i];
+    el.style.left=(slot.x+Math.sin(t/1400+i*2.1)*2.1)+'%';
+    el.style.top=(slot.y+Math.cos(t/1100+i*1.7)*3.4)+'%';});}
+  shoot.raf=requestAnimationFrame(loop);};
+ shoot.raf=requestAnimationFrame(loop);}
+function stopShootLoop(){if(shoot&&shoot.raf)cancelAnimationFrame(shoot.raf);if(shoot)shoot.raf=null;}
+function pauseShoot(){
+ if(!shoot||shoot.paused)return;
+ shoot.paused=true;stopVoice();
+ showOverlay('暫停中',null,'<p>燈泡牆先休息一下。<br>目前答對 <strong>'+shoot.correct+'</strong> 題，生命值剩 <strong>'+shoot.lives+'</strong>。</p>',[
+  {label:'繼續遊戲',primary:true,fn:()=>{if(shoot)shoot.paused=false;}},
+  {label:'重新開始',fn:()=>{shoot&&shoot.mode==='review'?startReviewQuiz():startShoot();}},
+  {label:'回首頁',fn:()=>{shoot=null;showScreen('home');}}]);}
+
+/* 語音射擊（Web Speech Recognition，漸進增強） */
+function stopVoice(){
+ if(shoot&&shoot.recog){try{shoot.recog.abort();}catch(e){}shoot.recog=null;}
+ const b=$('btnVoice');if(b)b.classList.remove('listening');}
+function voiceShoot(){
+ if(!shoot||shoot.locked||shoot.paused)return;
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ const status=$('voiceStatus');
+ if(!SR){
+  status.textContent='這個瀏覽器不支援語音辨識（建議用 Chrome），先用點選或鍵盤 1 / 2 / 3 射擊吧。';
+  Sound.wrong();return;}
+ stopVoice();Sound.ensure();
+ const recog=new SR();shoot.recog=recog;
+ recog.lang='en-US';recog.interimResults=false;recog.maxAlternatives=5;
+ const btn=$('btnVoice');btn.classList.add('listening');
+ status.textContent='聆聽中……請唸出你要射擊的英文單字。';
+ recog.onresult=ev=>{
+  btn.classList.remove('listening');
+  const heard=[];
+  for(let i=0;i<ev.results[0].length;i++)heard.push(ev.results[0][i].transcript);
+  const heardNorm=heard.map(normWord);
+  const idx=shoot.options.findIndex(o=>{
+   const target=normWord(speakTextOf(o.word));
+   return heardNorm.some(h=>h===target||h.split(' ').includes(target));});
+  if(idx>=0){status.textContent='聽到了「'+heard[0]+'」，射擊！';answerShoot(idx);}
+  else{
+   status.textContent='聽到的是「'+heard[0]+'」，不在目標裡，再唸一次試試（不扣生命值）。';
+   Sound.wrong();}};
+ recog.onerror=ev=>{
+  btn.classList.remove('listening');
+  const msgs={'not-allowed':'麥克風權限被拒絕，請在瀏覽器允許麥克風後再試。',
+   'no-speech':'沒有聽到聲音，再按一次語音射擊試試。',
+   'network':'語音辨識需要網路連線，目前無法使用。',
+   'aborted':''};
+  status.textContent=msgs[ev.error]!==undefined?msgs[ev.error]:'語音辨識出了一點狀況（'+ev.error+'），可以改用點選射擊。';};
+ recog.onend=()=>{btn.classList.remove('listening');if(shoot&&shoot.recog===recog)shoot.recog=null;};
+ try{recog.start();}catch(e){btn.classList.remove('listening');
+  status.textContent='語音辨識啟動失敗，可以改用點選或鍵盤射擊。';}}
+
+/* ================= 單字連連看 ================= */
+const MATCH_PAIRS=6;
+let match=null;
+function startMatch(){
+ const level=state.level;
+ const words=randomEntries(level,MATCH_PAIRS);
+ /* 避免中文意思重複造成配對歧義 */
+ const seenM=new Set();const uniq=[];
+ for(const w of words){const m=cleanMeaning(w.meaning);
+  if(!seenM.has(m)){seenM.add(m);uniq.push(w);}}
+ let guard=0;
+ while(uniq.length<MATCH_PAIRS&&guard++<200){
+  const cand=randomEntries(level,1,uniq.map(w=>w.word.toLowerCase()))[0];
+  if(cand&&!seenM.has(cleanMeaning(cand.meaning))){
+   seenM.add(cleanMeaning(cand.meaning));uniq.push(cand);}}
+ match={level:level,words:uniq,selected:null,matched:0,mistakes:0,combo:0,bestRun:0,
+  seconds:0,timer:null,lock:false,done:false};
+ showScreen('match');
+ $('matchLevelLabel').textContent='Level '+level;
+ const cards=shuffle(uniq.flatMap((w,i)=>[
+  {pair:i,type:'en',entry:w},{pair:i,type:'zh',entry:w}]));
+ const grid=$('matchGrid');grid.innerHTML='';
+ cards.forEach(card=>{
+  const b=document.createElement('button');b.type='button';
+  b.className='match-card '+card.type;
+  b.dataset.pair=card.pair;b.dataset.type=card.type;
+  b.setAttribute('aria-label',card.type==='en'?('英文卡 '+card.entry.word):('中文卡 '+cleanMeaning(card.entry.meaning)));
+  b.innerHTML='<span class="mc-bulb"></span><span class="mc-text">'+
+   esc(card.type==='en'?card.entry.word:cleanMeaning(card.entry.meaning))+'</span>'+
+   (card.type==='en'&&card.entry.pos?'<span class="mc-sub">'+esc(card.entry.pos)+'</span>':'');
+  b.onclick=()=>tapMatchCard(b,card);
+  grid.appendChild(b);});
+ setMatchFeedback('先選一張卡片開始配對。點英文卡會唸出發音。','');
+ updateMatchHUD();startMatchTimer();}
+function setMatchFeedback(html,cls){
+ const f=$('matchFeedback');f.innerHTML=html;f.className='feedback'+(cls?' '+cls:'');}
+function updateMatchHUD(){
+ if(!match)return;
+ $('matchPairs').textContent=match.matched+' / '+match.words.length+' 對';
+ $('matchTimer').textContent=fmtTime(match.seconds);
+ $('matchMistakes').textContent=match.mistakes;
+ $('matchCombo').textContent=match.combo;}
+function startMatchTimer(){
+ stopMatchTimer();
+ match.timer=setInterval(()=>{
+  if(currentScreen!=='match'||!match||match.done)return;
+  match.seconds++;$('matchTimer').textContent=fmtTime(match.seconds);},1000);}
+function stopMatchTimer(){if(match&&match.timer)clearInterval(match.timer);if(match)match.timer=null;}
+function tapMatchCard(el,card){
+ if(!match||match.lock||match.done||el.classList.contains('matched'))return;
+ if(card.type==='en')speak(card.entry.word);
+ if(match.selected&&match.selected.el===el){ /* 再點一次取消選取 */
+  el.classList.remove('selected');match.selected=null;Sound.click();return;}
+ if(!match.selected){
+  match.selected={el:el,card:card};el.classList.add('selected');Sound.click();return;}
+ const first=match.selected;match.selected=null;
+ if(first.card.pair===card.pair&&first.card.type!==card.type){
+  /* 配對成功：燈泡亮起 */
+  [first.el,el].forEach(e=>{e.classList.remove('selected');e.classList.add('matched');
+   e.setAttribute('aria-disabled','true');});
+  match.matched++;match.combo++;match.bestRun=Math.max(match.bestRun,match.combo);
+  Sound.match();if(card.type==='zh')speak(card.entry.word);
+  const w=card.entry;
+  setMatchFeedback('<strong>'+esc(w.word)+'</strong> '+(w.phonetic?'/ '+esc(w.phonetic)+' / ':'')+
+   '— '+esc(cleanMeaning(w.meaning))+'　配對成功，燈泡亮了！'+
+   (match.combo>=3?'　連擊 ×'+match.combo+'！':''),'good');
+  recordAnswer(match.level,true,match.combo);
+  updateMatchHUD();
+  if(match.matched>=match.words.length)finishMatch();
+ }else{
+  match.mistakes++;match.combo=0;match.lock=true;
+  el.classList.add('wrong');first.el.classList.add('wrong');
+  Sound.wrong();
+  /* 兩個牽涉到的英文單字都記進錯題本（同一字只記一次） */
+  const involved=[first.card.entry,card.entry];
+  involved.forEach((e,i)=>{if(i===0||e.word!==involved[0].word)addWrong(e);});
+  recordAnswer(match.level,false,0);
+  setMatchFeedback('這兩張不是一對喔。<strong>'+esc(first.card.entry.word)+'</strong> 是「'+
+   esc(cleanMeaning(first.card.entry.meaning))+'」，<strong>'+esc(card.entry.word)+'</strong> 是「'+
+   esc(cleanMeaning(card.entry.meaning))+'」。','bad');
+  updateMatchHUD();
+  const curMatch=match;
+  setTimeout(()=>{
+   [first.el,el].forEach(e=>e.classList.remove('selected','wrong'));
+   if(match===curMatch)match.lock=false;},820);}}
+function finishMatch(){
+ match.done=true;stopMatchTimer();
+ state.matchedRounds++;save();
+ const stars=match.mistakes===0?3:match.mistakes<=3?2:1;
+ if(stars>=2)Sound.fanfare();else Sound.correct();
+ const title=stars===3?'燈泡牆全亮！':'連連看完成！';
+ const msg=stars===3?'零失誤！喬絲的字母牆拼出了完整的訊息。':
+  stars===2?'配對完成，霍金斯的燈一盞盞亮起來了。':'全部配對完成！答錯過的單字已收進錯題本。';
+ showOverlay(title,stars,'<p>'+msg+'</p>'+statBoxes([
+   [fmtTime(match.seconds),'完成時間'],
+   [match.mistakes,'失誤次數'],
+   ['×'+match.bestRun,'最高連擊']]),[
+  {label:'下一局',primary:true,fn:startMatch},
+  {label:'玩單字射擊',fn:startShoot},
+  {label:'回首頁',fn:()=>showScreen('home')}]);}
+
+/* ================= 錯題複習列表 ================= */
+function renderReview(){
+ const list=wrongList();
+ $('reviewCount').textContent=list.length+' 個單字';
+ $('btnStartReview').disabled=!list.length;
+ $('btnStartReview').textContent=list.length?
+  '開始複習測驗（'+Math.min(list.length,SHOOT_TOTAL)+' 題）':'開始複習測驗';
+ $('reviewEmpty').hidden=list.length>0;
+ const ul=$('reviewList');ul.innerHTML='';
+ list.forEach(w=>{
+  const li=document.createElement('li');li.className='review-item';
+  li.innerHTML='<div class="ri-main"><span class="ri-word">'+esc(w.word)+'</span>'+
+   (w.phonetic?'<span class="ri-phonetic">/ '+esc(w.phonetic)+' /</span>':'')+
+   '<div class="ri-meaning">'+esc((w.pos?w.pos+' ':'')+cleanMeaning(w.meaning))+'</div></div>'+
+   '<div class="ri-meta">Level '+esc(w.level)+'<br>答錯 '+(w.count||1)+' 次</div>'+
+   '<div class="ri-actions">'+
+   '<button type="button" class="ri-btn speak" aria-label="唸出 '+esc(w.word)+'">'+SPEAKER_SVG+'</button>'+
+   '<button type="button" class="ri-btn remove" aria-label="移除 '+esc(w.word)+'">'+TRASH_SVG+'</button>'+
+   '</div>';
+  li.querySelector('.speak').onclick=()=>{if(!speak(w.word))Sound.click();};
+  li.querySelector('.remove').onclick=()=>{removeWrong(w);Sound.click();renderReview();};
+  ul.appendChild(li);});}
+
+/* ================= 初始化與事件 ================= */
+function syncToggles(){
+ $('toggleSfx').setAttribute('aria-pressed',state.sfx?'true':'false');
+ $('toggleMusic').setAttribute('aria-pressed',state.music?'true':'false');}
+function init(){
+ syncToggles();renderHome();
+ $('btnHomeTop').onclick=()=>{Sound.click();shoot=null;showScreen('home');};
+ $('toggleSfx').onclick=()=>{state.sfx=!state.sfx;save();syncToggles();if(state.sfx)Sound.click();};
+ $('toggleMusic').onclick=()=>{
+  state.music=!state.music;save();syncToggles();Sound.setMusic(state.music);
+  if(state.music)Sound.click();};
+ if(state.music){/* 瀏覽器要求使用者互動後才能播音，首次點擊時啟動 */
+  const kick=()=>{Sound.setMusic(true);document.removeEventListener('pointerdown',kick);};
+  document.addEventListener('pointerdown',kick);}
+ $('modeShoot').onclick=()=>{Sound.click();startShoot();};
+ $('modeMatch').onclick=()=>{Sound.click();startMatch();};
+ $('modeReview').onclick=()=>{Sound.click();showScreen('review');};
+ $('btnReset').onclick=()=>{
+  showOverlay('重置進度？',null,
+   '<p>會清除所有答題紀錄、最佳連擊與錯題本，<br>主人公與等級設定會保留。確定要重置嗎？</p>',[
+   {label:'確定重置',primary:true,fn:()=>{
+     const keep={char:state.char,level:state.level,sfx:state.sfx,music:state.music,listen:state.listen};
+     state=Object.assign(defaultState(),keep);save();renderHome();}},
+   {label:'取消'}]);};
+ /* 射擊 */
+ $('shootBack').onclick=()=>{Sound.click();stopVoice();shoot=null;showScreen('home');};
+ $('btnPause').onclick=()=>{Sound.click();pauseShoot();};
+ $('btnRestartShoot').onclick=()=>{Sound.click();
+  shoot&&shoot.mode==='review'?startReviewQuiz():startShoot();};
+ $('btnSpeak').onclick=()=>{
+  if(shoot&&shoot.answer){if(!speak(shoot.answer.word))
+   $('voiceStatus').textContent='這個瀏覽器不支援語音合成，無法播放發音。';}};
+ $('btnVoice').onclick=voiceShoot;
+ $('listenToggle').onchange=e=>{
+  state.listen=e.target.checked;save();Sound.click();
+  if(shoot&&!shoot.locked){
+   const a=shoot.answer;
+   if(state.listen){$('promptLabel').textContent='聽發音，射中你聽到的單字';
+    $('promptMeaning').textContent='？ ？ ？';speak(a.word);}
+   else{$('promptLabel').textContent='射中這個意思的單字';
+    $('promptMeaning').textContent=cleanMeaning(a.meaning)+(a.pos?'（'+a.pos+'）':'');}}};
+ document.addEventListener('keydown',e=>{
+  if(currentScreen!=='shoot'||!$('overlay').hidden)return;
+  if(e.key>='1'&&e.key<='3')answerShoot(Number(e.key)-1);
+  else if(e.key===' '){e.preventDefault();
+   if(shoot&&shoot.answer)speak(shoot.answer.word);}
+  else if(e.key.toLowerCase()==='p'||e.key==='Escape')pauseShoot();});
+ /* 連連看 */
+ $('matchBack').onclick=()=>{Sound.click();showScreen('home');};
+ $('btnRestartMatch').onclick=()=>{Sound.click();startMatch();};
+ /* 錯題複習 */
+ $('reviewBack').onclick=()=>{Sound.click();showScreen('home');};
+ $('btnStartReview').onclick=()=>{Sound.click();startReviewQuiz();};
+ $('btnClearWrong').onclick=()=>{
+  if(!wrongList().length)return;
+  showOverlay('清空錯題本？',null,'<p>目前有 <strong>'+wrongList().length+
+   '</strong> 個錯題，清空後無法復原。確定嗎？</p>',[
+   {label:'確定清空',primary:true,fn:()=>{state.wrong={};save();renderReview();}},
+   {label:'取消'}]);};
+ /* 點彈窗外側不關閉（避免誤觸遺失結算），Esc 只在暫停時等同繼續 */
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('overlay').hidden&&shoot&&shoot.paused){
+   hideOverlay();shoot.paused=false;}});}
+document.addEventListener('DOMContentLoaded',init);
