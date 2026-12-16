@@ -1,4 +1,4 @@
-/* 霍金斯單字救援隊 — 單字射擊 × 單字連連看 × 錯題複習
+/* 霍金斯單字救援隊 — 單字射擊 × 單字連連看 × 單字跑酷 × 錯題複習
    單字來源：大考中心字彙表 Level 1–6（7484548.pdf），見 js/words.js
    角色為原創 Q 版重繪，沿用 stranger-english-game 的角色配色與手繪風格。 */
 'use strict';
@@ -100,8 +100,8 @@ const LEVELS=['1','2','3','4','5','6'];
 function defaultState(){
  const levels={};LEVELS.forEach(l=>levels[l]={correct:0,total:0});
  return {char:'eleven',level:'1',sfx:true,music:false,listen:false,
-  levels:levels,bestCombo:0,matchedRounds:0,shootRounds:0,reviewGraduated:0,wrong:{},
-  nickname:'',playerId:'',lbAsked:false,localBest:{shoot:{},match:{}}};}
+  levels:levels,bestCombo:0,matchedRounds:0,shootRounds:0,runRounds:0,reviewGraduated:0,wrong:{},
+  nickname:'',playerId:'',lbAsked:false,localBest:{shoot:{},match:{},run:{}}};}
 function newPlayerId(){
  try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
  return 'p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
@@ -115,9 +115,10 @@ try{
   if(!state.wrong||typeof state.wrong!=='object')state.wrong={};
   if(typeof state.nickname!=='string')state.nickname='';
   if(typeof state.playerId!=='string'||!state.playerId)state.playerId=newPlayerId();
-  if(!state.localBest||typeof state.localBest!=='object')state.localBest={shoot:{},match:{}};
+  if(!state.localBest||typeof state.localBest!=='object')state.localBest={shoot:{},match:{},run:{}};
   if(!state.localBest.shoot)state.localBest.shoot={};
-  if(!state.localBest.match)state.localBest.match={};}
+  if(!state.localBest.match)state.localBest.match={};
+  if(!state.localBest.run)state.localBest.run={};}
  if(!state.playerId)state.playerId=newPlayerId();
 }catch(e){/* localStorage 不可用時以記憶體狀態遊玩 */}
 function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
@@ -188,6 +189,8 @@ const Sound={
  shoot(){this.tone(1150,0.18,'sawtooth',0.05,0,240);this.tone(1900,0.12,'sine',0.08,0,700);},
  correct(){[659,784,988,1319].forEach((f,i)=>this.tone(f,0.22,'triangle',0.15,i*0.07));},
  match(){[784,1047].forEach((f,i)=>this.tone(f,0.24,'triangle',0.15,i*0.08));},
+ whoosh(){this.tone(420,0.16,'sine',0.07,0,980);},
+ crash(){this.tone(180,0.3,'sawtooth',0.07,0,70);this.tone(330,0.32,'sine',0.12,0.05,220);},
  wrong(){this.tone(330,0.32,'sine',0.12,0,220);this.tone(262,0.36,'sine',0.10,0.12,196);},
  fanfare(){[523,659,784,1047,784,1047].forEach((f,i)=>this.tone(f,0.34,'triangle',0.16,i*0.13));},
  setMusic(on){
@@ -245,11 +248,12 @@ if('speechSynthesis' in window){speechSynthesis.getVoices();
 let currentScreen='home';
 function showScreen(name){
  currentScreen=name;
- ['home','shoot','match','review','board'].forEach(n=>{
+ ['home','shoot','match','run','review','board'].forEach(n=>{
   $('screen-'+n).classList.toggle('active',n===name);});
  window.scrollTo({top:0});
  if(name!=='shoot')stopShootLoop();
  if(name!=='match')stopMatchTimer();
+ if(name!=='run')stopRunLoop();
  if(name==='home')renderHome();
  if(name==='review')renderReview();
  if(name==='board')renderBoard();}
@@ -279,9 +283,14 @@ function statBoxes(items){
    API 位址在 js/config.js 設定；留空或連線失敗時遊戲照常運作，
    只顯示本機最佳成績。計分公式與 worker/src/index.js 必須一致：
    射擊沿用遊戲分數（每題 100+(連擊-1)*20，滿分 1900）；
+   跑酷同公式、20 道門全對連擊滿分 5800；
    連連看 = clamp(1200 - 10*秒數 - 60*失誤 + 30*最高連擊, 60, 1380)。 */
 const LB_API_BASE=String(window.LEADERBOARD_API_BASE||'').replace(/\/+$/,'');
 const boardFilter={mode:'shoot',level:'1',period:'week'};
+function runGain(combo){return 100+(combo-1)*20;}
+function runMaxScore(correct){return 100*correct+10*correct*(correct-1);}
+function runGateDurationMs(gateIdx){ /* 每道門接近時間：3.6s 起、逐漸加速到 2.1s */
+ return Math.max(2100,3600-gateIdx*80);}
 function matchScoreOf(seconds,mistakes,bestCombo){
  return Math.max(60,Math.min(1380,1200-10*seconds-60*mistakes+30*bestCombo));}
 function sanitizeNicknameClient(raw){
@@ -344,7 +353,7 @@ function attachLbSubmit(result){
   doSubmit();};}
 function charName(id){const c=CHARACTERS.find(x=>x.id===id);return c?c.name:id;}
 function boardEntryHTML(e,mode){
- const detail=mode==='shoot'
+ const detail=(mode==='shoot'||mode==='run')
   ? '答對 '+e.correct+'/'+e.total+' · 連擊 ×'+e.bestCombo
   : fmtTime(Math.round(e.durationMs/1000))+' · 失誤 '+e.mistakes+' · 連擊 ×'+e.bestCombo;
  return '<li class="board-entry'+(e.isMe?' me':'')+'">'+
@@ -354,10 +363,11 @@ function boardEntryHTML(e,mode){
   '<span class="board-score">'+e.score+'</span></li>';}
 function localBestHTML(){
  const rows=[];
- ['shoot','match'].forEach(mode=>{LEVELS.forEach(l=>{
+ ['shoot','match','run'].forEach(mode=>{LEVELS.forEach(l=>{
   const b=state.localBest[mode][l];if(!b)return;
-  rows.push('<div class="lp-row"><span class="lp-name">'+(mode==='shoot'?'射擊':'連連看')+
-   ' L'+l+'</span><span class="hint">'+(mode==='shoot'
+  rows.push('<div class="lp-row"><span class="lp-name">'+
+   (mode==='shoot'?'射擊':mode==='run'?'跑酷':'連連看')+
+   ' L'+l+'</span><span class="hint">'+((mode==='shoot'||mode==='run')
      ?'答對 '+b.correct+'/'+b.total:'時間 '+fmtTime(Math.round(b.durationMs/1000))+' · 失誤 '+b.mistakes)+
    ' · 連擊 ×'+b.bestCombo+'</span><span class="lp-num"><strong>'+b.score+'</strong> 分</span></div>');});});
  return '<h2 class="panel-title"><span class="dot dot-sage"></span>本機最佳成績</h2>'+
@@ -388,7 +398,7 @@ function renderBoard(){
  const q='?mode='+boardFilter.mode+'&level='+boardFilter.level+
   '&period='+boardFilter.period+'&limit=50&playerId='+encodeURIComponent(state.playerId);
  lbFetch('/api/leaderboard'+q).then(j=>{
-  const label=(boardFilter.mode==='shoot'?'單字射擊':'單字連連看')+' Level '+boardFilter.level+
+  const label=(boardFilter.mode==='shoot'?'單字射擊':boardFilter.mode==='run'?'單字跑酷':'單字連連看')+' Level '+boardFilter.level+
    ' · '+(boardFilter.period==='week'?'本週（'+j.weekKey+'）':'全部期間');
   if(!j.entries.length){
    status.textContent=label+'還沒有人上榜，玩一局搶下第一名！';return;}
@@ -453,6 +463,7 @@ function renderHome(){
   lg.appendChild(b);});
  $('shootTag').textContent='Level '+state.level+' · 每局 10 靶';
  $('matchTag').textContent='Level '+state.level+' · 每局 6 對';
+ $('runTag').textContent='Level '+state.level+' · 每局 20 道門';
  const wc=wrongList().length;
  $('wrongCountHome').textContent='目前 '+wc+' 個錯題';
  $('boardTag').textContent=state.nickname?('暱稱：'+state.nickname):'設定暱稱即可上榜';
@@ -697,6 +708,289 @@ function voiceShoot(){
  try{recog.start();}catch(e){btn.classList.remove('listening');
   status.textContent='語音辨識啟動失敗，可以改用點選或鍵盤射擊。';}}
 
+/* ================= 單字跑酷 =================
+   角色在顛倒世界的跑道上自動往前跑，上方中文提示、三條跑道各一道
+   寫著英文單字的門，切換跑道穿過正確答案的門。一局 20 道門、3 顆心，
+   計分與射擊同族：每題 100+(連擊-1)*20，全對連擊滿分 5,800。 */
+const RUN_TOTAL=20;
+let run=null;
+const RUN_STARS=Array.from({length:70},(_,i)=>({
+ x:((i*137.5)%100)/100,y:((i*89.3)%30)/100,r:0.8+(i%3)*0.5,tw:(i%7)*0.9}));
+const RUN_SPORES=Array.from({length:42},(_,i)=>({
+ x:((i*61.7)%100)/100,phase:(i*0.37)%1,r:1+(i%4)*0.7,drift:((i%5)-2)*0.012}));
+function startRun(){
+ const level=state.level;
+ run={level:level,queue:randomEntries(level,RUN_TOTAL),idx:0,
+  score:0,combo:0,bestRun:0,lives:3,correct:0,wrong:0,
+  lane:1,laneX:0,gate:null,nextAt:0,finishAt:0,paused:false,done:false,
+  raf:null,lastTime:0,distance:0,walkPhase:0,invulnUntil:0,flash:null,
+  bannerTimer:null,t0:performance.now()};
+ showScreen('run');
+ $('runLevelLabel').textContent='Level '+level;
+ hideRunBanner();
+ setRunFeedback('用鍵盤 ← / →（或 A / D）、左右滑動、點畫面左／右半邊切換跑道，穿過正確單字的門！','');
+ spawnRunGate(performance.now());
+ updateRunHUD();startRunLoop();}
+function setRunFeedback(html,cls){
+ const f=$('runFeedback');f.innerHTML=html;f.className='feedback'+(cls?' '+cls:'');}
+function showRunBanner(html,cls,ms){
+ const b=$('runBanner');b.innerHTML=html;b.className='run-banner '+cls;b.hidden=false;
+ if(run&&run.bannerTimer)clearTimeout(run.bannerTimer);
+ if(run)run.bannerTimer=setTimeout(hideRunBanner,ms||1400);}
+function hideRunBanner(){const b=$('runBanner');if(b)b.hidden=true;}
+function updateRunHUD(){
+ if(!run)return;
+ $('runProgress').textContent=Math.min(run.idx,RUN_TOTAL)+' / '+RUN_TOTAL;
+ $('runScore').textContent=run.score;
+ $('runCombo').textContent=run.combo;
+ $('runHearts').innerHTML=[0,1,2].map(i=>
+  '<span class="'+(i<run.lives?'heart-on':'heart-off')+'">'+HEART_SVG+'</span>').join('');}
+function spawnRunGate(now){
+ if(!run||run.idx>=run.queue.length)return;
+ const answer=run.queue[run.idx];
+ run.gate={answer:answer,options:makeQuestion(answer.level,answer),z:0,
+  duration:runGateDurationMs(run.idx),judged:false};
+ run.nextAt=0;
+ $('runMeaning').textContent=cleanMeaning(answer.meaning)+(answer.pos?'（'+answer.pos+'）':'');
+ $('runPhonetic').textContent='';}
+function moveRunLane(dir){
+ if(!run||run.paused||run.done||currentScreen!=='run')return;
+ if(!$('overlay').hidden)return;
+ const next=Math.max(0,Math.min(2,run.lane+dir));
+ if(next!==run.lane){run.lane=next;Sound.whoosh();}}
+function judgeRunGate(now){
+ const gate=run.gate;if(!gate||gate.judged)return;
+ gate.judged=true;
+ const a=gate.answer,chosen=gate.options[run.lane];
+ $('runPhonetic').textContent=a.phonetic?'/ '+a.phonetic+' /':'';
+ run.idx++;
+ if(chosen===a){
+  run.combo++;run.bestRun=Math.max(run.bestRun,run.combo);
+  const gain=runGain(run.combo);run.score+=gain;run.correct++;
+  recordAnswer(a.level,true,run.combo);
+  run.flash={color:'rgba(127,201,127,',until:now+320};
+  Sound.match();speak(a.word);
+  showRunBanner('+'+gain+'　'+esc(a.word)+
+   '<small>'+(a.phonetic?'/ '+esc(a.phonetic)+' / · ':'')+esc(cleanMeaning(a.meaning))+
+   (run.combo>=3?' · 連擊 ×'+run.combo:'')+'</small>','good',1150);
+  setRunFeedback('<strong>'+esc(a.word)+'</strong> — '+esc(cleanMeaning(a.meaning))+
+   '，穿對門了！'+(run.combo>=3?'連擊 ×'+run.combo+'，速度越來越快！':''),'good');
+ }else{
+  run.combo=0;run.lives--;run.wrong++;
+  recordAnswer(a.level,false,0);addWrong(a);
+  run.invulnUntil=now+1300;
+  run.flash={color:'rgba(224,90,78,',until:now+380};
+  Sound.crash();setTimeout(()=>speak(a.word),240);
+  showRunBanner('正確答案：'+esc(a.word)+
+   '<small>'+(a.phonetic?'/ '+esc(a.phonetic)+' / · ':'')+esc(cleanMeaning(a.meaning))+
+   ' · 已收進錯題本</small>','bad',1650);
+  setRunFeedback('撞錯門了！你穿的 <strong>'+esc(chosen.word)+'</strong> 是「'+
+   esc(cleanMeaning(chosen.meaning))+'」；正確答案是 <strong>'+esc(a.word)+'</strong> — '+
+   esc(cleanMeaning(a.meaning))+'，已收進錯題本。','bad');
+ }
+ run.gate=null;updateRunHUD();
+ if(run.lives<=0||run.idx>=RUN_TOTAL)run.finishAt=now+1050;
+ else run.nextAt=now+620;}
+function finishRun(){
+ if(!run||run.done)return;
+ run.done=true;hideRunBanner();
+ const total=RUN_TOTAL,ratio=run.correct/total;
+ const stars=ratio>=0.9&&run.lives>=2?3:ratio>=0.7?2:ratio>=0.4?1:0;
+ state.runRounds=(state.runRounds||0)+1;save();
+ if(stars>=2)Sound.fanfare();else if(stars===1)Sound.correct();
+ const title=run.lives<=0?'在顛倒世界迷路了…':stars===3?'完美跑酷！':stars>=1?'跑完全程！':'再接再厲';
+ const msg=run.lives<=0?'燈泡門一扇扇熄了，'+heroChar().name+' 需要你再跑一次。':
+  stars===3?'二十道門全對，威爾就在跑道盡頭等你！':
+  stars>=2?'穿過顛倒世界的跑道，救援成功！':
+  stars===1?'跑完全程了！答錯的單字都在錯題本裡等你複習。':'沒關係，錯題本會幫你記住它們。';
+ const lbResult=run.correct>0?{mode:'run',level:run.level,score:run.score,
+   correct:run.correct,total:total,bestCombo:run.bestRun,
+   durationMs:performance.now()-run.t0,mistakes:run.wrong}:null;
+ if(lbResult)recordLocalBest(lbResult);
+ const body='<p>'+msg+'</p>'+statBoxes([
+   [run.correct+' / '+total,'答對'],
+   [run.score,'總分'],
+   ['×'+run.bestRun,'最高連擊']]);
+ const actions=[{label:'再跑一局',primary:true,fn:startRun}];
+ if(lbResult)actions.push({label:'看排行榜',fn:()=>{
+   boardFilter.mode='run';boardFilter.level=String(lbResult.level);showScreen('board');}});
+ actions.push({label:'回首頁',fn:()=>showScreen('home')});
+ showOverlay(title,stars,body+(lbResult?lbOverlayHTML(lbResult):''),actions);
+ if(lbResult)attachLbSubmit(lbResult);
+ run=null;stopRunLoop();}
+function pauseRun(){
+ if(!run||run.paused||run.done)return;
+ run.paused=true;hideRunBanner();
+ showOverlay('暫停中',null,'<p>先在跑道邊喘口氣。<br>目前答對 <strong>'+run.correct+
+  '</strong> 道門，生命值剩 <strong>'+run.lives+'</strong>。</p>',[
+  {label:'繼續跑',primary:true,fn:()=>{if(run)run.paused=false;}},
+  {label:'重新開始',fn:startRun},
+  {label:'回首頁',fn:()=>{run=null;showScreen('home');}}]);}
+function startRunLoop(){
+ stopRunLoop();
+ const cv=$('runCanvas'),ctx=cv.getContext('2d');
+ run.lastTime=performance.now();
+ const loop=now=>{
+  if(currentScreen!=='run'||!run)return;
+  const dt=Math.min(100,now-run.lastTime);run.lastTime=now;
+  if(run.paused){ /* 暫停期間把所有計時往後推，結算時長不含暫停 */
+   run.t0+=dt;if(run.nextAt)run.nextAt+=dt;if(run.finishAt)run.finishAt+=dt;
+   if(run.invulnUntil)run.invulnUntil+=dt;
+  }else if(!run.done){
+   const speed=0.5+run.idx*0.022; /* 視覺速度隨進度加快 */
+   run.distance+=dt/1000*speed;
+   run.walkPhase+=dt/1000*(7+run.idx*0.35);
+   run.laneX+=(run.lane-1-run.laneX)*Math.min(1,dt/95);
+   if(run.gate){
+    run.gate.z+=dt/run.gate.duration;
+    if(run.gate.z>=1)judgeRunGate(now);
+   }else if(run.finishAt&&now>=run.finishAt){finishRun();return;}
+   else if(run.nextAt&&now>=run.nextAt)spawnRunGate(now);
+  }
+  drawRunScene(ctx,cv,now);
+  if(run)run.raf=requestAnimationFrame(loop);};
+ run.raf=requestAnimationFrame(loop);}
+function stopRunLoop(){if(run&&run.raf)cancelAnimationFrame(run.raf);if(run)run.raf=null;}
+
+/* 跑道幾何：t=0 地平線、t=1 畫面底部 */
+function runRoadHalf(w,t){return w*(0.07+0.41*Math.pow(t,1.35));}
+function runLaneCenterX(w,lane,t){return w/2+(lane-1)*(runRoadHalf(w,t)*2/3);}
+function drawRunScene(ctx,cv,now){
+ const stage=$('runStage');
+ const dpr=Math.min(2,window.devicePixelRatio||1);
+ const W=stage.clientWidth,H=stage.clientHeight;
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ const horizon=H*0.30,groundY=H*0.985;
+ /* 夜空 */
+ const sky=ctx.createLinearGradient(0,0,0,horizon*1.25);
+ sky.addColorStop(0,'#16283f');sky.addColorStop(1,'#0e1a2e');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon+2);
+ RUN_STARS.forEach(st=>{
+  ctx.globalAlpha=0.35+0.4*Math.abs(Math.sin(now/900+st.tw));
+  ctx.fillStyle='#fff3d6';ctx.beginPath();
+  ctx.arc(st.x*W,st.y*H,st.r,0,7);ctx.fill();});
+ ctx.globalAlpha=1;
+ /* 月亮 */
+ ctx.fillStyle='#e8d8ae';ctx.beginPath();ctx.arc(W*0.86,H*0.10,20,0,7);ctx.fill();
+ ctx.fillStyle='rgba(255,240,200,.18)';ctx.beginPath();ctx.arc(W*0.86,H*0.10,32,0,7);ctx.fill();
+ ctx.fillStyle='#1a2f4f';ctx.beginPath();ctx.arc(W*0.86-9,H*0.10-3,17,0,7);ctx.fill();
+ /* 遠方字母燈泡牆剪影 */
+ ctx.fillStyle='rgba(10,18,32,.9)';ctx.fillRect(0,horizon-26,W,26);
+ for(let i=0;i<26;i++){
+  const bx=(i+0.5)*W/26,lit=((i*7+Math.floor(now/620))%9)<3;
+  ctx.fillStyle=lit?BULB_COLORS[i%BULB_COLORS.length]:'#33465f';
+  if(lit){ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=8;}else ctx.shadowBlur=0;
+  ctx.beginPath();ctx.arc(bx,horizon-17,3.2,0,7);ctx.fill();}
+ ctx.shadowBlur=0;
+ /* 地面與跑道 */
+ const gnd=ctx.createLinearGradient(0,horizon,0,H);
+ gnd.addColorStop(0,'#101e33');gnd.addColorStop(1,'#0a1424');
+ ctx.fillStyle=gnd;ctx.fillRect(0,horizon,W,H-horizon);
+ const road=ctx.createLinearGradient(0,horizon,0,H);
+ road.addColorStop(0,'#22365a');road.addColorStop(1,'#16283f');
+ ctx.fillStyle=road;ctx.beginPath();
+ ctx.moveTo(W/2-runRoadHalf(W,0),horizon);ctx.lineTo(W/2+runRoadHalf(W,0),horizon);
+ ctx.lineTo(W/2+runRoadHalf(W,1),groundY);ctx.lineTo(W/2-runRoadHalf(W,1),groundY);
+ ctx.closePath();ctx.fill();
+ /* 跑道橫紋（往玩家流動） */
+ for(let i=0;i<9;i++){
+  const t=((run.distance+i/9)%1),y=horizon+(groundY-horizon)*Math.pow(t,2.1);
+  const half=runRoadHalf(W,t);
+  ctx.fillStyle='rgba(127,212,255,'+(0.05+t*0.16)+')';
+  ctx.fillRect(W/2-half,y,half*2,Math.max(1,5*t));}
+ /* 跑道分隔線與邊線 */
+ [-1.5,-0.5,0.5,1.5].forEach(k=>{
+  const edge=Math.abs(k)>1;
+  ctx.strokeStyle=edge?'rgba(255,184,77,.75)':'rgba(243,234,216,.5)';
+  ctx.lineWidth=edge?3:2;ctx.setLineDash(edge?[]:[14,18]);
+  ctx.lineDashOffset=-run.distance*260;
+  ctx.beginPath();
+  ctx.moveTo(W/2+k*(runRoadHalf(W,0)*2/3),horizon);
+  ctx.lineTo(W/2+k*(runRoadHalf(W,1)*2/3),groundY);ctx.stroke();});
+ ctx.setLineDash([]);
+ /* 路燈（兩側往玩家流動） */
+ for(let i=0;i<6;i++){
+  const t=((run.distance*0.85+i/6)%1);
+  const y=horizon+(groundY-horizon)*Math.pow(t,2.1);
+  const half=runRoadHalf(W,t)+W*0.035+26*t,lampH=H*(0.05+0.30*Math.pow(t,1.7));
+  [-1,1].forEach(side=>{
+   const x=W/2+side*half;
+   ctx.strokeStyle='rgba(90,115,150,.9)';ctx.lineWidth=Math.max(1.5,4.5*t);
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-lampH);
+   ctx.lineTo(x-side*lampH*0.32,y-lampH);ctx.stroke();
+   const bx=x-side*lampH*0.32,by=y-lampH;
+   ctx.fillStyle='#ffb84d';ctx.shadowColor='#ffb84d';ctx.shadowBlur=16*t+4;
+   ctx.beginPath();ctx.arc(bx,by,Math.max(2,6.5*t),0,7);ctx.fill();ctx.shadowBlur=0;});}
+ /* 顛倒世界漂浮粒子 */
+ RUN_SPORES.forEach(sp=>{
+  const t=((sp.phase+run.distance*0.55)%1);
+  const y=horizon+(H-horizon)*Math.pow(t,1.8)-14*t;
+  const x=((sp.x+sp.drift*Math.sin(now/1400+sp.phase*9))%1)*W;
+  ctx.fillStyle='rgba(220,232,245,'+(0.10+t*0.4)+')';
+  ctx.beginPath();ctx.arc(x,y,sp.r*(0.5+t*1.5),0,7);ctx.fill();});
+ /* 單字門 */
+ if(run.gate)drawRunGates(ctx,W,H,horizon,groundY,now);
+ /* 主角（背影跑動，bobbing） */
+ const laneW=runRoadHalf(W,1)*2/3;
+ const cx=W/2+run.laneX*laneW,cy=H*0.975;
+ const blink=now<run.invulnUntil&&Math.floor(now/130)%2===0;
+ ctx.save();if(blink)ctx.globalAlpha=0.35;
+ drawChar(ctx,heroChar(),cx,cy,Math.max(1.05,Math.min(1.75,H/360)),
+  {walk:run.walkPhase});
+ ctx.restore();
+ /* 答對/答錯閃光 */
+ if(run.flash&&now<run.flash.until){
+  const a=0.20*(run.flash.until-now)/360;
+  ctx.fillStyle=run.flash.color+Math.max(0,a)+')';ctx.fillRect(0,0,W,H);}}
+function runRoundRect(ctx,x,y,w,h,r){
+ r=Math.min(r,w/2,h/2);ctx.beginPath();
+ ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawRunGates(ctx,W,H,horizon,groundY,now){
+ const gate=run.gate,t=Math.min(1,gate.z);
+ const baseY=horizon+(groundY-horizon)*Math.pow(t,2.05);
+ const gateH=H*(0.09+0.42*Math.pow(t,1.75));
+ const laneW=runRoadHalf(W,t)*2/3,gateW=laneW*0.94;
+ gate.options.forEach((opt,lane)=>{
+  const cx=runLaneCenterX(W,lane,t),x=cx-gateW/2,topY=baseY-gateH;
+  const isMine=lane===run.lane;
+  /* 門面 */
+  const panel=ctx.createLinearGradient(0,topY,0,baseY);
+  panel.addColorStop(0,isMine?'rgba(127,212,255,.30)':'rgba(46,90,140,.30)');
+  panel.addColorStop(1,'rgba(13,22,38,.55)');
+  ctx.fillStyle=panel;
+  runRoundRect(ctx,x,topY,gateW,gateH,Math.min(14,gateW*0.08));ctx.fill();
+  /* 門框 */
+  ctx.strokeStyle=isMine?'#ffb84d':'#a67c5b';
+  ctx.lineWidth=Math.max(2,7*t);
+  if(isMine){ctx.shadowColor='rgba(255,184,77,.8)';ctx.shadowBlur=18*t+4;}
+  runRoundRect(ctx,x,topY,gateW,gateH,Math.min(14,gateW*0.08));ctx.stroke();
+  ctx.shadowBlur=0;
+  /* 門楣燈泡 */
+  const bulbs=5;
+  for(let i=0;i<bulbs;i++){
+   const bx=x+gateW*(i+0.5)/bulbs;
+   ctx.fillStyle=BULB_COLORS[(i+lane)%BULB_COLORS.length];
+   ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=10*t+2;
+   ctx.beginPath();ctx.arc(bx,topY,Math.max(1.6,5*t),0,7);ctx.fill();}
+  ctx.shadowBlur=0;
+  /* 單字（依門寬縮放字體） */
+  let fs=Math.max(10,gateH*0.21);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const setFont=()=>{ctx.font='900 '+fs+'px "PingFang TC","Microsoft JhengHei",sans-serif';};
+  setFont();
+  while(fs>9&&ctx.measureText(opt.word).width>gateW*0.88){fs-=1;setFont();}
+  ctx.fillStyle='rgba(0,0,0,.55)';
+  ctx.fillText(opt.word,cx+1.5,topY+gateH*0.40+1.5);
+  ctx.fillStyle=isMine?'#ffe9c4':'#f3ead8';
+  ctx.fillText(opt.word,cx,topY+gateH*0.40);
+  if(opt.pos&&t>0.35){
+   ctx.font='700 '+Math.max(9,gateH*0.09)+'px sans-serif';
+   ctx.fillStyle='rgba(169,184,204,.9)';
+   ctx.fillText(opt.pos,cx,topY+gateH*0.40+fs*0.85);}});}
+
 /* ================= 單字連連看 ================= */
 const MATCH_PAIRS=6;
 let match=null;
@@ -838,7 +1132,7 @@ function syncToggles(){
  $('toggleMusic').setAttribute('aria-pressed',state.music?'true':'false');}
 function init(){
  syncToggles();renderHome();
- $('btnHomeTop').onclick=()=>{Sound.click();shoot=null;showScreen('home');};
+ $('btnHomeTop').onclick=()=>{Sound.click();shoot=null;run=null;showScreen('home');};
  $('toggleSfx').onclick=()=>{state.sfx=!state.sfx;save();syncToggles();if(state.sfx)Sound.click();};
  $('toggleMusic').onclick=()=>{
   state.music=!state.music;save();syncToggles();Sound.setMusic(state.music);
@@ -848,6 +1142,7 @@ function init(){
   document.addEventListener('pointerdown',kick);}
  $('modeShoot').onclick=()=>{Sound.click();startShoot();};
  $('modeMatch').onclick=()=>{Sound.click();startMatch();};
+ $('modeRun').onclick=()=>{Sound.click();startRun();};
  $('modeReview').onclick=()=>{Sound.click();showScreen('review');};
  $('modeBoard').onclick=()=>{Sound.click();boardFilter.level=state.level;showScreen('board');};
  /* 排行榜 */
@@ -897,6 +1192,31 @@ function init(){
   else if(e.key===' '){e.preventDefault();
    if(shoot&&shoot.answer)speak(shoot.answer.word);}
   else if(e.key.toLowerCase()==='p'||e.key==='Escape')pauseShoot();});
+ /* 跑酷 */
+ $('runBack').onclick=()=>{Sound.click();run=null;showScreen('home');};
+ $('btnRunPause').onclick=()=>{Sound.click();pauseRun();};
+ $('btnRestartRun').onclick=()=>{Sound.click();startRun();};
+ $('btnRunSpeak').onclick=()=>{
+  if(run&&run.gate){if(!speak(run.gate.answer.word))
+   setRunFeedback('這個瀏覽器不支援語音合成，無法播放發音。','bad');}};
+ let runTouch=null;
+ const stage=$('runStage');
+ stage.addEventListener('pointerdown',e=>{
+  runTouch={x:e.clientX,y:e.clientY,t:performance.now()};});
+ stage.addEventListener('pointerup',e=>{
+  if(!runTouch)return;
+  const dx=e.clientX-runTouch.x;runTouch=null;
+  if(Math.abs(dx)>28)moveRunLane(dx>0?1:-1);
+  else{const r=stage.getBoundingClientRect();
+   moveRunLane(e.clientX-r.left<r.width/2?-1:1);}});
+ stage.addEventListener('pointercancel',()=>{runTouch=null;});
+ document.addEventListener('keydown',e=>{
+  if(currentScreen!=='run'||!$('overlay').hidden)return;
+  if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a'){e.preventDefault();moveRunLane(-1);}
+  else if(e.key==='ArrowRight'||e.key.toLowerCase()==='d'){e.preventDefault();moveRunLane(1);}
+  else if(e.key===' '){e.preventDefault();
+   if(run&&run.gate)speak(run.gate.answer.word);}
+  else if(e.key.toLowerCase()==='p'||e.key==='Escape')pauseRun();});
  /* 連連看 */
  $('matchBack').onclick=()=>{Sound.click();showScreen('home');};
  $('btnRestartMatch').onclick=()=>{Sound.click();startMatch();};
@@ -911,6 +1231,7 @@ function init(){
    {label:'取消'}]);};
  /* 點彈窗外側不關閉（避免誤觸遺失結算），Esc 只在暫停時等同繼續 */
  document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!$('overlay').hidden&&shoot&&shoot.paused){
-   hideOverlay();shoot.paused=false;}});}
+  if(e.key==='Escape'&&!$('overlay').hidden){
+   if(shoot&&shoot.paused){hideOverlay();shoot.paused=false;}
+   else if(run&&run.paused){hideOverlay();run.paused=false;}}});}
 document.addEventListener('DOMContentLoaded',init);

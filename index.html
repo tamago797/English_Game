@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d1626">
-<title>霍金斯單字救援隊｜單字射擊 × 連連看</title>
-<meta name="description" content="1983 霍金斯小鎮：用大考中心字彙表 Level 1–6 的 6,344 個單字，玩單字射擊與單字連連看，把威爾從顛倒世界救回來。">
-<link rel="stylesheet" href="css/style.css?v=2">
+<title>霍金斯單字救援隊｜單字射擊 × 連連看 × 跑酷</title>
+<meta name="description" content="1983 霍金斯小鎮：用大考中心字彙表 Level 1–6 的 6,344 個單字，玩單字射擊、單字連連看與單字跑酷，把威爾從顛倒世界救回來。">
+<link rel="stylesheet" href="css/style.css?v=3">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%2316233c'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23ffb84d'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%237fd4ff' stroke-width='4'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -37,7 +37,7 @@
       <div class="letter-wall" id="letterWall" aria-hidden="true"></div>
       <h1>霍金斯單字救援隊</h1>
       <p class="hero-sub">1983 年，霍金斯小鎮的燈泡牆又開始閃爍了……<br>
-      唸出正確的英文單字、擊破魔神仔的燈泡靶，把威爾從顛倒世界救回來！</p>
+      唸出正確的英文單字、擊破魔神仔的燈泡靶、穿過顛倒世界的單字門，把威爾救回來！</p>
       <p class="hero-meta">大考中心字彙表 Level 1–6 · 共 <strong id="totalWords">6,344</strong> 字</p>
     </div>
 
@@ -63,6 +63,12 @@
         <span class="mode-name">單字連連看</span>
         <span class="mode-desc">把英文卡和中文卡配成一對<br>配對成功，燈泡牆就會亮起來</span>
         <span class="mode-tag" id="matchTag">Level 1 · 每局 6 對</span>
+      </button>
+      <button class="mode-card mode-run" id="modeRun" type="button">
+        <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 44 L21 10 M34 44 L27 10 M24 44 V12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 6"/><path d="M8 10h32M11 10v14M24 10v10M37 10v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <span class="mode-name">單字跑酷</span>
+        <span class="mode-desc">在顛倒世界的跑道上狂奔<br>切換跑道，穿過正確單字的門</span>
+        <span class="mode-tag" id="runTag">Level 1 · 每局 20 道門</span>
       </button>
       <button class="mode-card mode-review" id="modeReview" type="button">
         <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M10 6h24a4 4 0 0 1 4 4v32H14a4 4 0 0 1-4-4V6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M10 38a4 4 0 0 1 4-4h24" fill="none" stroke="currentColor" stroke-width="3"/><path d="M17 15h13M17 22h9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
@@ -170,6 +176,44 @@
     <p class="feedback" id="matchFeedback" role="status" aria-live="polite">先選一張卡片開始配對。</p>
   </section>
 
+  <!-- ============ 單字跑酷 ============ -->
+  <section class="screen" id="screen-run" aria-label="單字跑酷">
+    <div class="hud">
+      <button class="btn btn-ghost btn-small" id="runBack" type="button">← 首頁</button>
+      <div class="hud-stats">
+        <span class="hud-item"><small id="runLevelLabel">Level 1</small><strong id="runProgress">0 / 20</strong></span>
+        <span class="hud-item"><small>分數</small><strong id="runScore">0</strong></span>
+        <span class="hud-item"><small>連擊</small><strong id="runCombo">0</strong></span>
+        <span class="hud-item hud-hearts" id="runHearts" aria-label="生命值"></span>
+      </div>
+      <button class="icon-btn" id="btnRunPause" type="button" title="暫停" aria-label="暫停">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="run-stage" id="runStage">
+      <canvas id="runCanvas" aria-label="跑酷跑道：切換跑道穿過正確單字的門"></canvas>
+      <div class="run-prompt">
+        <span class="prompt-label">穿過這個意思的門</span>
+        <span class="run-meaning" id="runMeaning">—</span>
+        <span class="prompt-phonetic" id="runPhonetic"></span>
+      </div>
+      <div class="run-banner" id="runBanner" hidden></div>
+      <div class="run-lane-hint" aria-hidden="true"><span>←</span><span>切換跑道</span><span>→</span></div>
+    </div>
+
+    <div class="prompt-bar run-bar">
+      <div class="prompt-actions">
+        <button class="btn btn-blue" id="btnRunSpeak" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M17 9c1.4 1.8 1.4 4.2 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          聽發音
+        </button>
+        <button class="btn btn-ghost" id="btnRestartRun" type="button">重新開始</button>
+      </div>
+      <p class="feedback" id="runFeedback" role="status" aria-live="polite">用鍵盤 ← / →（或 A / D）、左右滑動、點畫面左／右半邊切換跑道，穿過正確單字的門！</p>
+    </div>
+  </section>
+
   <!-- ============ 錯題複習 ============ -->
   <section class="screen" id="screen-review" aria-label="錯題複習">
     <div class="hud">
@@ -181,12 +225,12 @@
     </div>
     <div class="panel review-intro">
       <h2 class="panel-title"><span class="dot dot-orange"></span>錯題複習</h2>
-      <p class="review-desc">射擊或連連看答錯的單字會自動收進來。按「開始複習測驗」用射擊方式重考一次，答對的單字就會畢業、從錯題本移除。</p>
+      <p class="review-desc">射擊、連連看或跑酷答錯的單字會自動收進來。按「開始複習測驗」用射擊方式重考一次，答對的單字就會畢業、從錯題本移除。</p>
       <button class="btn btn-primary btn-big" id="btnStartReview" type="button">開始複習測驗</button>
     </div>
     <div class="review-empty" id="reviewEmpty" hidden>
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 29v6M19 39h10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M10 10l3 3M38 10l-3 3M24 4v4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-      <p>錯題本是空的，燈泡牆全亮！<br>去玩一局射擊或連連看吧。</p>
+      <p>錯題本是空的，燈泡牆全亮！<br>去玩一局射擊、連連看或跑酷吧。</p>
     </div>
     <ul class="review-list" id="reviewList"></ul>
   </section>
@@ -215,6 +259,7 @@
       <div class="seg" id="boardModeSeg" role="radiogroup" aria-label="模式">
         <button type="button" data-mode="shoot">單字射擊</button>
         <button type="button" data-mode="match">單字連連看</button>
+        <button type="button" data-mode="run">單字跑酷</button>
       </div>
       <div class="seg" id="boardPeriodSeg" role="radiogroup" aria-label="期間">
         <button type="button" data-period="week">本週</button>
@@ -241,8 +286,8 @@
   </div>
 </div>
 
-<script src="js/words.js?v=2"></script>
-<script src="js/config.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/words.js?v=3"></script>
+<script src="js/config.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
