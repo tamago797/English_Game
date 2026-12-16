@@ -100,7 +100,11 @@ const LEVELS=['1','2','3','4','5','6'];
 function defaultState(){
  const levels={};LEVELS.forEach(l=>levels[l]={correct:0,total:0});
  return {char:'eleven',level:'1',sfx:true,music:false,listen:false,
-  levels:levels,bestCombo:0,matchedRounds:0,shootRounds:0,reviewGraduated:0,wrong:{}};}
+  levels:levels,bestCombo:0,matchedRounds:0,shootRounds:0,reviewGraduated:0,wrong:{},
+  nickname:'',playerId:'',lbAsked:false,localBest:{shoot:{},match:{}}};}
+function newPlayerId(){
+ try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
+ return 'p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);}
 let state=defaultState();
 try{
  const raw=localStorage.getItem(STORE_KEY);
@@ -108,7 +112,13 @@ try{
   state.levels=Object.assign(defaultState().levels,saved.levels||{});
   if(!CHARACTERS.some(c=>c.id===state.char))state.char='eleven';
   if(!LEVELS.includes(String(state.level)))state.level='1';state.level=String(state.level);
-  if(!state.wrong||typeof state.wrong!=='object')state.wrong={};}
+  if(!state.wrong||typeof state.wrong!=='object')state.wrong={};
+  if(typeof state.nickname!=='string')state.nickname='';
+  if(typeof state.playerId!=='string'||!state.playerId)state.playerId=newPlayerId();
+  if(!state.localBest||typeof state.localBest!=='object')state.localBest={shoot:{},match:{}};
+  if(!state.localBest.shoot)state.localBest.shoot={};
+  if(!state.localBest.match)state.localBest.match={};}
+ if(!state.playerId)state.playerId=newPlayerId();
 }catch(e){/* localStorage 不可用時以記憶體狀態遊玩 */}
 function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
 
@@ -235,13 +245,14 @@ if('speechSynthesis' in window){speechSynthesis.getVoices();
 let currentScreen='home';
 function showScreen(name){
  currentScreen=name;
- ['home','shoot','match','review'].forEach(n=>{
+ ['home','shoot','match','review','board'].forEach(n=>{
   $('screen-'+n).classList.toggle('active',n===name);});
  window.scrollTo({top:0});
  if(name!=='shoot')stopShootLoop();
  if(name!=='match')stopMatchTimer();
  if(name==='home')renderHome();
- if(name==='review')renderReview();}
+ if(name==='review')renderReview();
+ if(name==='board')renderBoard();}
 function showOverlay(title,stars,bodyHTML,actions){
  $('overlayTitle').textContent=title;
  const bulbColors=['#ffb84d','#7fd4ff','#e05a4e','#8fa58a','#f3ead8','#ffb84d','#7fd4ff'];
@@ -263,6 +274,135 @@ function hideOverlay(){$('overlay').hidden=true;}
 function statBoxes(items){
  return '<div class="ob-stats">'+items.map(it=>
   '<div class="stat-box"><strong>'+esc(it[0])+'</strong><small>'+esc(it[1])+'</small></div>').join('')+'</div>';}
+
+/* ================= 全球排行榜（Cloudflare Workers + D1） =================
+   API 位址在 js/config.js 設定；留空或連線失敗時遊戲照常運作，
+   只顯示本機最佳成績。計分公式與 worker/src/index.js 必須一致：
+   射擊沿用遊戲分數（每題 100+(連擊-1)*20，滿分 1900）；
+   連連看 = clamp(1200 - 10*秒數 - 60*失誤 + 30*最高連擊, 60, 1380)。 */
+const LB_API_BASE=String(window.LEADERBOARD_API_BASE||'').replace(/\/+$/,'');
+const boardFilter={mode:'shoot',level:'1',period:'week'};
+function matchScoreOf(seconds,mistakes,bestCombo){
+ return Math.max(60,Math.min(1380,1200-10*seconds-60*mistakes+30*bestCombo));}
+function sanitizeNicknameClient(raw){
+ return Array.from(String(raw||'').replace(/[<>&"']/g,'').replace(/\s+/g,' ').trim())
+  .slice(0,16).join('');}
+function lbNickname(){return state.nickname||heroChar().name;}
+function recordLocalBest(result){
+ const box=state.localBest[result.mode];const key=String(result.level);
+ if(!box[key]||result.score>box[key].score)
+  box[key]={score:result.score,correct:result.correct,total:result.total,
+   bestCombo:result.bestCombo,durationMs:result.durationMs,mistakes:result.mistakes,at:Date.now()};
+ save();}
+function lbFetch(path,opts){
+ const ctrl=('AbortController' in window)?new AbortController():null;
+ const timer=ctrl?setTimeout(()=>ctrl.abort(),7000):null;
+ return fetch(LB_API_BASE+path,Object.assign({},opts,ctrl?{signal:ctrl.signal}:{}))
+  .then(r=>{if(timer)clearTimeout(timer);
+   return r.json().catch(()=>({})).then(j=>{
+    if(!r.ok||j.ok===false)throw new Error(j.error||('http_'+r.status));return j;});})
+  .catch(e=>{if(timer)clearTimeout(timer);throw e;});}
+function submitScore(result){
+ return lbFetch('/api/scores',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({playerId:state.playerId,nickname:lbNickname(),
+   character:state.char,mode:result.mode,level:Number(result.level),score:result.score,
+   correct:result.correct,total:result.total,bestCombo:result.bestCombo,
+   durationMs:Math.round(result.durationMs),mistakes:result.mistakes})});}
+/* 結算彈窗裡的排行榜區塊：有暱稱自動上傳；沒暱稱只提示一次 */
+function lbOverlayHTML(result){
+ if(!LB_API_BASE)
+  return '<div class="lb-submit"><p class="lb-note">全球排行榜尚未連接，本局成績已存入本機最佳。</p></div>';
+ if(state.nickname)
+  return '<div class="lb-submit"><p class="lb-note" id="lbSubmitStatus">正在上傳分數到全球排行榜…</p></div>';
+ if(state.lbAsked)
+  return '<div class="lb-submit"><p class="lb-note">想上榜的話，到首頁「全球排行榜」設定暱稱即可。</p></div>';
+ return '<div class="lb-submit"><p class="lb-note">把這局成績送上全球排行榜？</p>'+
+  '<div class="nick-row"><input class="nick-input" id="lbNickInput" type="text" maxlength="16" '+
+  'placeholder="暱稱（留空用 '+esc(heroChar().name)+'）" aria-label="排行榜暱稱" autocomplete="off">'+
+  '<button class="btn btn-primary btn-small" id="lbNickSubmit" type="button">上傳分數</button></div>'+
+  '<p class="lb-note" id="lbSubmitStatus"></p></div>';}
+function attachLbSubmit(result){
+ if(!LB_API_BASE)return;
+ const doSubmit=()=>{
+  const st=$('lbSubmitStatus');
+  submitScore(result).then(j=>{
+   if(st)st.innerHTML='已上傳！本週第 <strong>'+j.rankWeek+'</strong> 名'+
+    (j.isBest?'（新紀錄 '+j.bestScore+' 分）':'（本週最佳 '+j.bestScore+' 分）')+
+    '，全時第 <strong>'+j.rankAll+'</strong> 名。';
+  }).catch(()=>{
+   if(st)st.textContent='排行榜連線失敗，成績已存入本機最佳，之後可再試。';});};
+ if(state.nickname){doSubmit();return;}
+ if(state.lbAsked)return;
+ state.lbAsked=true;save();
+ const btn=$('lbNickSubmit');if(!btn)return;
+ btn.onclick=()=>{
+  const nick=sanitizeNicknameClient($('lbNickInput').value)||heroChar().name;
+  state.nickname=nick;save();Sound.click();
+  btn.disabled=true;$('lbNickInput').disabled=true;
+  const st=$('lbSubmitStatus');if(st)st.textContent='正在上傳分數到全球排行榜…';
+  doSubmit();};}
+function charName(id){const c=CHARACTERS.find(x=>x.id===id);return c?c.name:id;}
+function boardEntryHTML(e,mode){
+ const detail=mode==='shoot'
+  ? '答對 '+e.correct+'/'+e.total+' · 連擊 ×'+e.bestCombo
+  : fmtTime(Math.round(e.durationMs/1000))+' · 失誤 '+e.mistakes+' · 連擊 ×'+e.bestCombo;
+ return '<li class="board-entry'+(e.isMe?' me':'')+'">'+
+  '<span class="board-rank rank-'+(e.rank<=3?e.rank:'n')+'">'+e.rank+'</span>'+
+  '<span class="board-who"><strong>'+esc(e.nickname)+(e.isMe?'（我）':'')+'</strong>'+
+  '<small>'+esc(charName(e.character))+' · '+esc(detail)+'</small></span>'+
+  '<span class="board-score">'+e.score+'</span></li>';}
+function localBestHTML(){
+ const rows=[];
+ ['shoot','match'].forEach(mode=>{LEVELS.forEach(l=>{
+  const b=state.localBest[mode][l];if(!b)return;
+  rows.push('<div class="lp-row"><span class="lp-name">'+(mode==='shoot'?'射擊':'連連看')+
+   ' L'+l+'</span><span class="hint">'+(mode==='shoot'
+     ?'答對 '+b.correct+'/'+b.total:'時間 '+fmtTime(Math.round(b.durationMs/1000))+' · 失誤 '+b.mistakes)+
+   ' · 連擊 ×'+b.bestCombo+'</span><span class="lp-num"><strong>'+b.score+'</strong> 分</span></div>');});});
+ return '<h2 class="panel-title"><span class="dot dot-sage"></span>本機最佳成績</h2>'+
+  (rows.length?'<div class="level-progress">'+rows.join('')+'</div>'
+   :'<p class="hint">還沒有紀錄，玩完一局就會出現在這裡。</p>');}
+function renderBoardFilters(){
+ const seg=(id,attr,val)=>{$(id).querySelectorAll('button').forEach(b=>{
+  const on=b.dataset[attr]===val;b.classList.toggle('on',on);
+  b.setAttribute('aria-checked',on?'true':'false');});};
+ seg('boardModeSeg','mode',boardFilter.mode);
+ seg('boardPeriodSeg','period',boardFilter.period);
+ const lv=$('boardLevelSeg');
+ if(!lv.children.length)lv.innerHTML=LEVELS.map(l=>
+  '<button type="button" data-level="'+l+'">L'+l+'</button>').join('');
+ seg('boardLevelSeg','level',boardFilter.level);}
+function renderBoard(){
+ boardFilter.level=boardFilter.level||state.level;
+ renderBoardFilters();
+ $('nickInput').value=state.nickname||'';
+ $('nickInput').placeholder='輸入暱稱（留空用 '+heroChar().name+'）';
+ $('boardLocal').innerHTML=localBestHTML();
+ const status=$('boardStatus'),list=$('boardList'),meBox=$('boardMe');
+ meBox.hidden=true;list.innerHTML='';
+ if(!LB_API_BASE){
+  status.textContent='全球排行榜尚未連接伺服器，先看看你的本機最佳成績；連接後結算會自動上傳。';
+  return;}
+ status.textContent='載入排行榜中…';
+ const q='?mode='+boardFilter.mode+'&level='+boardFilter.level+
+  '&period='+boardFilter.period+'&limit=50&playerId='+encodeURIComponent(state.playerId);
+ lbFetch('/api/leaderboard'+q).then(j=>{
+  const label=(boardFilter.mode==='shoot'?'單字射擊':'單字連連看')+' Level '+boardFilter.level+
+   ' · '+(boardFilter.period==='week'?'本週（'+j.weekKey+'）':'全部期間');
+  if(!j.entries.length){
+   status.textContent=label+'還沒有人上榜，玩一局搶下第一名！';return;}
+  status.textContent=label+' · 前 '+j.entries.length+' 名';
+  list.innerHTML=j.entries.map(e=>boardEntryHTML(e,boardFilter.mode)).join('');
+  if(j.me&&!j.entries.some(e=>e.isMe)){
+   meBox.hidden=false;
+   meBox.innerHTML='<strong>我的排名：第 '+j.me.rank+' 名</strong> · '+j.me.score+' 分（'+
+    esc(j.me.nickname)+'）';}
+  else if(j.me){
+   meBox.hidden=false;
+   meBox.innerHTML='<strong>我的排名：第 '+j.me.rank+' 名</strong> · '+j.me.score+' 分';}
+ }).catch(()=>{
+  status.textContent='排行榜連線失敗（可能是網路問題），先看看本機最佳成績，稍後再重新整理。';});}
 
 /* ================= 首頁 ================= */
 const BULB_COLORS=['#ffb84d','#7fd4ff','#e05a4e','#8fa58a','#f3ead8'];
@@ -315,6 +455,7 @@ function renderHome(){
  $('matchTag').textContent='Level '+state.level+' · 每局 6 對';
  const wc=wrongList().length;
  $('wrongCountHome').textContent='目前 '+wc+' 個錯題';
+ $('boardTag').textContent=state.nickname?('暱稱：'+state.nickname):'設定暱稱即可上榜';
  /* 進度 */
  const totC=LEVELS.reduce((s,l)=>s+state.levels[l].correct,0);
  const totT=LEVELS.reduce((s,l)=>s+state.levels[l].total,0);
@@ -346,7 +487,7 @@ function beginShoot(mode,queue){
  const level=state.level;
  shoot={mode:mode,level:level,
   queue:queue||randomEntries(level,SHOOT_TOTAL),
-  idx:0,score:0,combo:0,bestRun:0,lives:3,correct:0,graduated:0,
+  idx:0,score:0,combo:0,bestRun:0,lives:3,correct:0,wrong:0,graduated:0,
   options:[],answer:null,locked:false,paused:false,raf:null,recog:null,t0:performance.now()};
  showScreen('shoot');
  const c=heroChar();$('heroNameTag').textContent=c.name;
@@ -451,7 +592,7 @@ function answerShoot(i){
   updateShootHUD();
   const curShoot=shoot;setTimeout(()=>{if(shoot===curShoot){shoot.idx++;nextQuestion();}},1150);
  }else{
-  shoot.combo=0;shoot.lives--;
+  shoot.combo=0;shoot.lives--;shoot.wrong++;
   recordAnswer(a.level,false,0);addWrong(a);
   el.classList.add('miss');
   if(targets[correctIdx])targets[correctIdx].classList.add('reveal');
@@ -482,11 +623,18 @@ function finishShoot(){
    ['×'+shoot.bestRun,'最高連擊']])+
   (isReview?'<p>本次畢業 <strong>'+shoot.graduated+'</strong> 個單字，錯題本還剩 <strong>'+
     wrongList().length+'</strong> 個。</p>':'');
+ const lbResult=(!isReview&&shoot.correct>0)?{mode:'shoot',level:shoot.level,
+   score:shoot.score,correct:shoot.correct,total:total,bestCombo:shoot.bestRun,
+   durationMs:performance.now()-shoot.t0,mistakes:shoot.wrong}:null;
+ if(lbResult)recordLocalBest(lbResult);
  const actions=[{label:isReview?'再複習一輪':'再來一局',primary:true,
     fn:()=>{isReview?startReviewQuiz():startShoot();}}];
  if(isReview)actions.push({label:'看錯題本',fn:()=>showScreen('review')});
+ if(lbResult)actions.push({label:'看排行榜',fn:()=>{
+   boardFilter.mode='shoot';boardFilter.level=String(lbResult.level);showScreen('board');}});
  actions.push({label:'回首頁',fn:()=>showScreen('home')});
- showOverlay(title,stars,body,actions);
+ showOverlay(title,stars,body+(lbResult?lbOverlayHTML(lbResult):''),actions);
+ if(lbResult)attachLbSubmit(lbResult);
  shoot=null;stopShootLoop();}
 function startShootLoop(){
  stopShootLoop();
@@ -642,13 +790,24 @@ function finishMatch(){
  const title=stars===3?'燈泡牆全亮！':'連連看完成！';
  const msg=stars===3?'零失誤！喬絲的字母牆拼出了完整的訊息。':
   stars===2?'配對完成，霍金斯的燈一盞盞亮起來了。':'全部配對完成！答錯過的單字已收進錯題本。';
+ const effSeconds=Math.max(5,match.seconds);
+ const lbScore=matchScoreOf(effSeconds,match.mistakes,match.bestRun);
+ const lbResult={mode:'match',level:match.level,score:lbScore,correct:match.words.length,
+  total:match.words.length,bestCombo:match.bestRun,
+  durationMs:effSeconds*1000,mistakes:match.mistakes};
+ recordLocalBest(lbResult);
  showOverlay(title,stars,'<p>'+msg+'</p>'+statBoxes([
+   [lbScore,'排行榜分數'],
    [fmtTime(match.seconds),'完成時間'],
-   [match.mistakes,'失誤次數'],
-   ['×'+match.bestRun,'最高連擊']]),[
+   [match.mistakes,'失誤次數']])+
+  '<p>最高連擊 ×'+match.bestRun+'（分數依時間、失誤與連擊換算）</p>'+
+  lbOverlayHTML(lbResult),[
   {label:'下一局',primary:true,fn:startMatch},
+  {label:'看排行榜',fn:()=>{
+    boardFilter.mode='match';boardFilter.level=String(lbResult.level);showScreen('board');}},
   {label:'玩單字射擊',fn:startShoot},
-  {label:'回首頁',fn:()=>showScreen('home')}]);}
+  {label:'回首頁',fn:()=>showScreen('home')}]);
+ attachLbSubmit(lbResult);}
 
 /* ================= 錯題複習列表 ================= */
 function renderReview(){
@@ -690,11 +849,29 @@ function init(){
  $('modeShoot').onclick=()=>{Sound.click();startShoot();};
  $('modeMatch').onclick=()=>{Sound.click();startMatch();};
  $('modeReview').onclick=()=>{Sound.click();showScreen('review');};
+ $('modeBoard').onclick=()=>{Sound.click();boardFilter.level=state.level;showScreen('board');};
+ /* 排行榜 */
+ $('boardBack').onclick=()=>{Sound.click();showScreen('home');};
+ $('btnBoardRefresh').onclick=()=>{Sound.click();renderBoard();};
+ $('btnSaveNick').onclick=()=>{
+  state.nickname=sanitizeNicknameClient($('nickInput').value)||heroChar().name;
+  state.lbAsked=true;save();Sound.click();renderBoard();
+  $('nickHint').textContent='暱稱已儲存為「'+state.nickname+'」，結算時會自動上傳分數。';};
+ $('nickInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter')$('btnSaveNick').click();});
+ $('boardModeSeg').querySelectorAll('button').forEach(b=>{
+  b.onclick=()=>{boardFilter.mode=b.dataset.mode;Sound.click();renderBoard();};});
+ $('boardPeriodSeg').querySelectorAll('button').forEach(b=>{
+  b.onclick=()=>{boardFilter.period=b.dataset.period;Sound.click();renderBoard();};});
+ $('boardLevelSeg').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-level]');if(!b)return;
+  boardFilter.level=b.dataset.level;Sound.click();renderBoard();});
  $('btnReset').onclick=()=>{
   showOverlay('重置進度？',null,
    '<p>會清除所有答題紀錄、最佳連擊與錯題本，<br>主人公與等級設定會保留。確定要重置嗎？</p>',[
    {label:'確定重置',primary:true,fn:()=>{
-     const keep={char:state.char,level:state.level,sfx:state.sfx,music:state.music,listen:state.listen};
+     const keep={char:state.char,level:state.level,sfx:state.sfx,music:state.music,listen:state.listen,
+       nickname:state.nickname,playerId:state.playerId,lbAsked:state.lbAsked};
      state=Object.assign(defaultState(),keep);save();renderHome();}},
    {label:'取消'}]);};
  /* 射擊 */

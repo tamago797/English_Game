@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0d1626">
 <title>霍金斯單字救援隊｜單字射擊 × 連連看</title>
 <meta name="description" content="1983 霍金斯小鎮：用大考中心字彙表 Level 1–6 的 6,344 個單字，玩單字射擊與單字連連看，把威爾從顛倒世界救回來。">
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%2316233c'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23ffb84d'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%237fd4ff' stroke-width='4'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -69,6 +69,12 @@
         <span class="mode-name">錯題複習</span>
         <span class="mode-desc">答錯的單字都收在這裡<br>複習答對就能畢業移除</span>
         <span class="mode-tag" id="wrongCountHome">目前 0 個錯題</span>
+      </button>
+      <button class="mode-card mode-board" id="modeBoard" type="button">
+        <svg class="mode-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6h20v8a10 10 0 0 1-20 0V6z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M14 9H7a7 7 0 0 0 8 7M34 9h7a7 7 0 0 1-8 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M24 24v7M15 42h18M19 31h10l2 11H17l2-11z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>
+        <span class="mode-name">全球排行榜</span>
+        <span class="mode-desc">和全世界的救援隊比一比<br>本週與全時、依模式與等級分榜</span>
+        <span class="mode-tag" id="boardTag">設定暱稱即可上榜</span>
       </button>
     </div>
 
@@ -184,6 +190,44 @@
     </div>
     <ul class="review-list" id="reviewList"></ul>
   </section>
+
+  <!-- ============ 全球排行榜 ============ -->
+  <section class="screen" id="screen-board" aria-label="全球排行榜">
+    <div class="hud">
+      <button class="btn btn-ghost btn-small" id="boardBack" type="button">← 首頁</button>
+      <div class="hud-stats">
+        <span class="hud-item"><small>霍金斯日報</small><strong>全球排行榜</strong></span>
+      </div>
+      <button class="btn btn-ghost btn-small" id="btnBoardRefresh" type="button">重新整理</button>
+    </div>
+
+    <div class="panel board-nick-panel">
+      <h2 class="panel-title"><span class="dot dot-orange"></span>我的救援隊暱稱</h2>
+      <div class="nick-row">
+        <input class="nick-input" id="nickInput" type="text" maxlength="16"
+               placeholder="輸入暱稱（最多 16 字）" aria-label="排行榜暱稱" autocomplete="off">
+        <button class="btn btn-primary" id="btnSaveNick" type="button">儲存暱稱</button>
+      </div>
+      <p class="hint" id="nickHint">結算時會自動以這個暱稱上傳分數；留空則用主人公名字。</p>
+    </div>
+
+    <div class="board-filters" role="group" aria-label="排行榜篩選">
+      <div class="seg" id="boardModeSeg" role="radiogroup" aria-label="模式">
+        <button type="button" data-mode="shoot">單字射擊</button>
+        <button type="button" data-mode="match">單字連連看</button>
+      </div>
+      <div class="seg" id="boardPeriodSeg" role="radiogroup" aria-label="期間">
+        <button type="button" data-period="week">本週</button>
+        <button type="button" data-period="all">全部</button>
+      </div>
+      <div class="seg seg-levels" id="boardLevelSeg" role="radiogroup" aria-label="等級"></div>
+    </div>
+
+    <p class="board-status" id="boardStatus" role="status" aria-live="polite">載入中…</p>
+    <div class="board-me" id="boardMe" hidden></div>
+    <ol class="board-list" id="boardList"></ol>
+    <div class="panel board-local" id="boardLocal"></div>
+  </section>
 </main>
 
 <!-- ============ 結算 / 暫停彈窗 ============ -->
@@ -197,7 +241,8 @@
   </div>
 </div>
 
-<script src="js/words.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/words.js?v=2"></script>
+<script src="js/config.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>
